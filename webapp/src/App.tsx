@@ -191,9 +191,12 @@ const MODES: [RangeMode, string][] = [
   ['custom', 'Custom'],
 ]
 
+const SCOPE_KEY = 'mmimm.defaultScope'
+
 function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: () => void }) {
   const [tab, setTab] = useState<Tab>('list')
-  const [scope, setScope] = useState<'me' | 'group'>('me')
+  const [scope, setScope] = useState<'me' | 'group'>(() => (me.group && localStorage.getItem(SCOPE_KEY) === 'group' ? 'group' : 'me'))
+  const [defaultScope, setDefaultScope] = useState(() => localStorage.getItem(SCOPE_KEY) ?? 'me')
   const [range, setRange] = useState<Range>(() => rangeFor('month', new Date()))
   const [items, setItems] = useState<Expense[]>([])
   const [loading, setLoading] = useState(true)
@@ -295,6 +298,19 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
             <p><strong>{me.name}</strong><br /><span className="muted">{me.email}</span></p>
             <h3>Shared group</h3>
             <GroupPanel me={me} onChange={setMe} />
+            {me.group && (
+              <>
+                <h3>Default view</h3>
+                <div className="segmented" role="radiogroup" aria-label="Default view">
+                  {(['me', 'group'] as const).map((s) => (
+                    <button key={s} type="button" role="radio" aria-checked={defaultScope === s} className={defaultScope === s ? 'on' : ''}
+                      onClick={() => { localStorage.setItem(SCOPE_KEY, s); setDefaultScope(s) }}>
+                      {s === 'me' ? 'Mine' : me.group!.name}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <h3>My categories</h3>
             <CategoryEditor categories={me.categories ?? NONE} defaults={NONE} path="/api/me/categories" onChange={setMe} />
             <h3>Shared categories (everyone)</h3>

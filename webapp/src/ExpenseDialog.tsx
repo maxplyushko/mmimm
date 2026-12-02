@@ -161,7 +161,6 @@ export default function ExpenseDialog({
               )
             })()}
           </div>
-          <input aria-label="Category name" placeholder="Or type your own" maxLength={64} value={category} onChange={(e) => setCategory(e.target.value)} />
         </fieldset>
 
         <div className="two">
