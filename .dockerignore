@@ -1,0 +1,6 @@
+.venv
+.idea
+webapp/node_modules
+src/mmimm/static
+data.json
+.env

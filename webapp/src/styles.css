@@ -1,0 +1,8 @@
+body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; max-width: 480px; margin-inline: auto; }
+form { display: grid; gap: 8px; margin-bottom: 16px; }
+input, select, button { font: inherit; padding: 8px; }
+ul { list-style: none; padding: 0; }
+li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #8884; }
+.muted { opacity: 0.6; font-size: 0.85em; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.error { color: #c00; }
