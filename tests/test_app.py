@@ -106,9 +106,11 @@ def test_expenses_scoping_and_persistence(ctx):
 def test_guest_login_flag(tmp_path):
     path = str(tmp_path / "data.json")
     repo = JsonRepository(LocalFileStorage(path))
-    off = TestClient(create_app(make_settings(data_file=path), repo))
+    off = TestClient(create_app(make_settings(data_file=path, storage="drive"), repo))
     assert off.post("/api/auth/guest").status_code == 404
-    on = TestClient(create_app(make_settings(data_file=path, guest_login=True), repo))
+    assert off.get("/api/auth/guest").json() == {"enabled": False}
+    on = TestClient(create_app(make_settings(data_file=path, storage="local"), repo))
+    assert on.get("/api/auth/guest").json() == {"enabled": True}
     r = on.post("/api/auth/guest")
     assert r.status_code == 200
     me = on.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).json()

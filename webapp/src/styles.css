@@ -81,15 +81,46 @@ input:focus-visible { outline-offset: 0; border-color: transparent; }
 .destructive { min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--out); color: #fff; font-weight: 600; }
 .destructive-text { color: var(--out); }
 
-.signin {
-  max-width: 420px;
-  margin: 18vh auto 0;
-  padding: 0 16px;
+.auth { position: fixed; inset: 0; display: grid; place-items: center; background: var(--paper); overflow: hidden; }
+.auth-bg { position: absolute; inset: 0; pointer-events: none; }
+.orb { position: absolute; border-radius: 50%; filter: blur(64px); }
+.orb-1 { width: 55vmax; height: 55vmax; top: -20vmax; left: -15vmax; background: radial-gradient(circle, color-mix(in oklab, var(--in) 38%, transparent), transparent 65%); animation: orb-drift 14s ease-in-out infinite alternate; }
+.orb-2 { width: 45vmax; height: 45vmax; bottom: -15vmax; right: -12vmax; background: radial-gradient(circle, color-mix(in oklab, var(--saffron) 30%, transparent), transparent 65%); animation: orb-drift 11s ease-in-out infinite alternate-reverse; }
+.orb-3 { width: 35vmax; height: 35vmax; top: 55%; left: 58%; background: radial-gradient(circle, color-mix(in oklab, var(--out) 22%, transparent), transparent 65%); animation: orb-pulse 9s ease-in-out infinite; }
+@keyframes orb-drift { to { transform: translate(5vmax, 4vmax) scale(1.08); } }
+@keyframes orb-pulse { 0%, 100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.7; } 50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; } }
+.auth-body { position: relative; width: 100%; max-width: 22rem; padding: 24px 16px; display: grid; gap: 32px; }
+.auth-head { display: grid; gap: 8px; text-align: center; }
+.auth-head h1 { font-size: 3.4rem; font-weight: 700; font-variation-settings: 'opsz' 96, 'wdth' 75; line-height: 1; letter-spacing: -0.02em; }
+.auth-card {
   display: grid;
   gap: 14px;
-  justify-items: start;
+  padding: 28px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--surface) 55%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ink) 10%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
-.signin h1 { font-size: 3rem; font-variation-settings: 'opsz' 96, 'wdth' 75; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.auth-card > .muted { font-size: 0.85rem; }
+.auth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ink) 12%, transparent);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.auth-btn:hover { background: color-mix(in oklab, var(--ink) 12%, transparent); }
+.auth-or { display: flex; align-items: center; gap: 12px; font-size: 0.75rem; color: var(--ink-2); }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+@media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
 
 .app { max-width: 520px; margin: 0 auto; min-height: 100dvh; padding-bottom: 96px; }
 

@@ -79,6 +79,11 @@ async def google_callback(request: Request, code: str, state: str):
     return RedirectResponse(f"/#token={token}")
 
 
+@router.get("/auth/guest")
+async def guest_enabled(request: Request):
+    return {"enabled": request.app.state.settings.guest_login}
+
+
 @router.post("/auth/guest")
 async def guest_login(request: Request):
     app = request.app.state
