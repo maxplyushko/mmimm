@@ -101,3 +101,33 @@ def test_expenses_scoping_and_persistence(ctx):
     assert client.get("/api/expenses").status_code == 401
     reloaded = JsonRepository(LocalFileStorage(path))
     assert len(reloaded.doc.expenses) == 2 and str(reloaded.doc.expenses[0].amount) == "12.50"
+
+
+def test_guest_login_flag(tmp_path):
+    path = str(tmp_path / "data.json")
+    repo = JsonRepository(LocalFileStorage(path))
+    off = TestClient(create_app(make_settings(data_file=path), repo))
+    assert off.post("/api/auth/guest").status_code == 404
+    on = TestClient(create_app(make_settings(data_file=path, guest_login=True), repo))
+    r = on.post("/api/auth/guest")
+    assert r.status_code == 200
+    me = on.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).json()
+    assert me["name"] == "Guest" and me["currency"] == make_settings(data_file=path).default_currency.upper()
+
+
+def test_expense_edit_delete_and_kind(ctx):
+    import asyncio
+
+    client, repo, settings, path = ctx
+    _, h1 = asyncio.run(make_user(repo, settings, "g1", "a@x.com"))
+    _, h2 = asyncio.run(make_user(repo, settings, "g2", "b@x.com"))
+    created = client.post("/api/expenses", json={"amount": "5", "category": "pay", "kind": "income"}, headers=h1).json()
+    assert created["kind"] == "income"
+    assert client.post("/api/expenses", json={"amount": "5", "category": "x", "kind": "bogus"}, headers=h1).status_code == 422
+    url = f"/api/expenses/{created['id']}"
+    assert client.put(url, json={"amount": "9", "category": "pay"}, headers=h2).status_code == 404
+    updated = client.put(url, json={"amount": "9", "category": "salary", "date": "2026-02-03"}, headers=h1).json()
+    assert (updated["amount"], updated["kind"], updated["date"]) == ("9", "expense", "2026-02-03")
+    assert client.delete(url, headers=h2).status_code == 404
+    assert client.delete(url, headers=h1).status_code == 204
+    assert client.get("/api/expenses", headers=h1).json() == []

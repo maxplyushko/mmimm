@@ -30,6 +30,7 @@ class Expense:
     note: str
     date: str
     created_at: str
+    kind: str = "expense"
 
     def to_json(self) -> dict:
         d = asdict(self)

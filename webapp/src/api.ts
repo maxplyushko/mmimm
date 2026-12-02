@@ -1,9 +1,12 @@
 const TOKEN_KEY = 'token'
 
 export type Group = { id: string; name: string; inviteCode: string }
-export type Me = { id: string; email: string; name: string; telegramLinked: boolean; group: Group | null }
+export type Me = { id: string; email: string; name: string; telegramLinked: boolean; currency: string; group: Group | null }
+export type Kind = 'expense' | 'income'
 export type Expense = {
   id: string
+  user_id: string
+  kind: Kind
   amount: string
   currency: string
   category: string
@@ -38,3 +41,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
 export const post = <T,>(path: string, data: unknown) =>
   apiFetch<T>(path, { method: 'POST', body: JSON.stringify(data) })
+
+export const put = <T,>(path: string, data: unknown) =>
+  apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(data) })
+export const del = (path: string) => apiFetch<null>(path, { method: 'DELETE' })

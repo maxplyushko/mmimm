@@ -13,6 +13,7 @@ class Settings:
     allowed_emails: frozenset[str] = field(
         default_factory=lambda: frozenset(e.strip().lower() for e in _env("ALLOWED_EMAILS").split(",") if e.strip())
     )
+    guest_login: bool = field(default_factory=lambda: _env("GUEST_LOGIN") == "1")
     default_currency: str = field(default_factory=lambda: _env("DEFAULT_CURRENCY", "USD"))
     google_client_id: str = field(default_factory=lambda: _env("GOOGLE_CLIENT_ID"))
     google_client_secret: str = field(default_factory=lambda: _env("GOOGLE_CLIENT_SECRET"))

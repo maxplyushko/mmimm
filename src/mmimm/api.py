@@ -1,7 +1,7 @@
 import hmac
 from datetime import date as date_cls
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -33,6 +33,7 @@ class ExpenseCreate(BaseModel):
     category: str = Field(min_length=1, max_length=64)
     note: str = Field(default="", max_length=500)
     date: date_cls | None = None
+    kind: Literal["expense", "income"] = "expense"
 
 
 def expense_out(e) -> dict:
@@ -46,6 +47,7 @@ async def user_out(request: Request, user: User) -> dict:
         "email": user.email,
         "name": user.name,
         "telegramLinked": user.tg_id is not None,
+        "currency": request.app.state.settings.default_currency.upper(),
         "group": {"id": group.id, "name": group.name, "inviteCode": group.invite_code} if group else None,
     }
 
@@ -75,6 +77,15 @@ async def google_callback(request: Request, code: str, state: str):
         return HTMLResponse("<p>Signed in. Return to Telegram and tap continue.</p>")
     token = auth.issue_token(app.settings, user.id)
     return RedirectResponse(f"/#token={token}")
+
+
+@router.post("/auth/guest")
+async def guest_login(request: Request):
+    app = request.app.state
+    if not app.settings.guest_login:
+        raise HTTPException(404, "Not found")
+    user = await app.repo.upsert_user("guest", "guest@local", "Guest")
+    return {"token": auth.issue_token(app.settings, user.id)}
 
 
 @router.post("/auth/telegram")
@@ -137,8 +148,36 @@ async def add_expense(request: Request, user: CurrentUser, body: ExpenseCreate):
         body.category.strip(),
         body.note.strip(),
         (body.date or date_cls.today()).isoformat(),
+        body.kind,
     )
     return expense_out(expense)
+
+
+@router.put("/expenses/{expense_id}")
+async def update_expense(request: Request, user: CurrentUser, expense_id: str, body: ExpenseCreate):
+    settings = request.app.state.settings
+    try:
+        expense = await request.app.state.repo.update_expense(
+            user.id,
+            expense_id,
+            body.amount,
+            (body.currency or settings.default_currency).upper(),
+            body.category.strip(),
+            body.note.strip(),
+            (body.date or date_cls.today()).isoformat(),
+            body.kind,
+        )
+    except RepositoryError as e:
+        raise HTTPException(e.status, e.message)
+    return expense_out(expense)
+
+
+@router.delete("/expenses/{expense_id}", status_code=204)
+async def delete_expense(request: Request, user: CurrentUser, expense_id: str):
+    try:
+        await request.app.state.repo.delete_expense(user.id, expense_id)
+    except RepositoryError as e:
+        raise HTTPException(e.status, e.message)
 
 
 @router.get("/expenses")

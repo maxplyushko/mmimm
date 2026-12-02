@@ -29,8 +29,14 @@ class Repository(Protocol):
     async def join_group(self, user_id: str, invite_code: str) -> Group: ...
 
     async def add_expense(
-        self, user_id: str, amount: Decimal, currency: str, category: str, note: str, date: str
+        self, user_id: str, amount: Decimal, currency: str, category: str, note: str, date: str, kind: str = "expense"
     ) -> Expense: ...
+
+    async def update_expense(
+        self, user_id: str, expense_id: str, amount: Decimal, currency: str, category: str, note: str, date: str, kind: str
+    ) -> Expense: ...
+
+    async def delete_expense(self, user_id: str, expense_id: str) -> None: ...
 
     async def list_expenses(
         self, user_id: str, group: bool, date_from: str | None, date_to: str | None
@@ -131,7 +137,7 @@ class JsonRepository:
             return group
 
     async def add_expense(
-        self, user_id: str, amount: Decimal, currency: str, category: str, note: str, date: str
+        self, user_id: str, amount: Decimal, currency: str, category: str, note: str, date: str, kind: str = "expense"
     ) -> Expense:
         async with self.lock:
             user = await self.get_user(user_id)
@@ -145,10 +151,32 @@ class JsonRepository:
                 note=note,
                 date=date,
                 created_at=datetime.now(UTC).isoformat(),
+                kind=kind,
             )
             self.doc.expenses.append(expense)
             await self._persist()
             return expense
+
+    def _own_expense(self, user_id: str, expense_id: str) -> Expense:
+        expense = next((e for e in self.doc.expenses if e.id == expense_id and e.user_id == user_id), None)
+        if not expense:
+            raise RepositoryError(404, "Expense not found")
+        return expense
+
+    async def update_expense(
+        self, user_id: str, expense_id: str, amount: Decimal, currency: str, category: str, note: str, date: str, kind: str
+    ) -> Expense:
+        async with self.lock:
+            expense = self._own_expense(user_id, expense_id)
+            expense.amount, expense.currency, expense.category = amount, currency, category
+            expense.note, expense.date, expense.kind = note, date, kind
+            await self._persist()
+            return expense
+
+    async def delete_expense(self, user_id: str, expense_id: str) -> None:
+        async with self.lock:
+            self.doc.expenses.remove(self._own_expense(user_id, expense_id))
+            await self._persist()
 
     async def list_expenses(
         self, user_id: str, group: bool, date_from: str | None, date_to: str | None
