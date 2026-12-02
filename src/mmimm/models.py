@@ -10,6 +10,7 @@ class User:
     sub: str
     tg_id: int | None = None
     group_id: str | None = None
+    categories: dict[str, list[list[str]]] | None = None
 
 
 @dataclass
@@ -47,3 +48,4 @@ class Doc:
     users: list[User] = field(default_factory=list)
     groups: list[Group] = field(default_factory=list)
     expenses: list[Expense] = field(default_factory=list)
+    categories: dict[str, list[list[str]]] | None = None

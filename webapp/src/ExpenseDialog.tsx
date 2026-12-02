@@ -1,6 +1,6 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { ApiError, type Expense, type Kind, del, post, put } from './api'
-import { PRESETS, today } from './lib'
+import { type FormEvent, type PointerEvent, useEffect, useRef, useState } from 'react'
+import { ApiError, type Categories, type Expense, type Kind, del, post, put } from './api'
+import { today } from './lib'
 
 function errorText(e: unknown) {
   if (!(e instanceof ApiError)) return String(e)
@@ -11,11 +11,13 @@ function errorText(e: unknown) {
 export default function ExpenseDialog({
   item,
   currency,
+  categories,
   onClose,
   onSaved,
 }: {
   item: Expense | null
   currency: string
+  categories: Categories
   onClose: () => void
   onSaved: () => void
 }) {
@@ -29,6 +31,37 @@ export default function ExpenseDialog({
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
+  const dragY = useRef<number | null>(null)
+  const downOnBackdrop = useRef(false)
+
+  const dismiss = () => {
+    const d = ref.current
+    if (!d || d.classList.contains('closing')) return
+    d.classList.add('closing')
+    d.style.transition = d.style.translate = ''
+    setTimeout(onClose, 250)
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLDialogElement>) => {
+    const d = e.currentTarget
+    downOnBackdrop.current = e.target === d
+    if (!downOnBackdrop.current && e.clientY - d.getBoundingClientRect().top < 56) dragY.current = e.clientY
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDialogElement>) => {
+    if (dragY.current === null) return
+    const d = e.currentTarget
+    const dy = Math.max(0, e.clientY - dragY.current)
+    if (dy > 4 && !d.hasPointerCapture(e.pointerId)) d.setPointerCapture(e.pointerId)
+    d.style.transition = 'none'
+    d.style.translate = `0 ${dy}px`
+  }
+  const onPointerUp = (e: PointerEvent<HTMLDialogElement>) => {
+    if (dragY.current === null) return
+    const dy = e.clientY - dragY.current
+    dragY.current = null
+    if (dy > 80) return dismiss()
+    e.currentTarget.style.transition = e.currentTarget.style.translate = ''
+  }
 
   useEffect(() => {
     const d = ref.current
@@ -56,10 +89,13 @@ export default function ExpenseDialog({
   }
 
   return (
-    <dialog ref={ref} className={`sheet ${kind}`} onClose={onClose} aria-labelledby="sheet-title">
+    <dialog ref={ref} className={`sheet ${kind}`} onClose={onClose} aria-labelledby="sheet-title"
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+      onClick={(e) => e.target === e.currentTarget && downOnBackdrop.current && dismiss()}
+      onCancel={(e) => { e.preventDefault(); dismiss() }}>
       <form onSubmit={submit}>
         <header className="sheet-head">
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="ghost" onClick={dismiss}>Cancel</button>
           <h2 id="sheet-title">{item ? 'Edit transaction' : 'New transaction'}</h2>
           <button className="primary" disabled={busy || !amount || !category.trim()}>Save</button>
         </header>
@@ -98,7 +134,7 @@ export default function ExpenseDialog({
         <fieldset className="field">
           <legend>Category</legend>
           <div className="chips">
-            {PRESETS[kind].map(([name, g]) => (
+            {categories[kind].slice(0, 4).map(([name, g]) => (
               <button
                 key={name}
                 type="button"
@@ -108,6 +144,22 @@ export default function ExpenseDialog({
                 <span aria-hidden>{g}</span> {name}
               </button>
             ))}
+            {categories[kind].length > 4 && (() => {
+              const hit = categories[kind].slice(4).find(([name]) => name.toLowerCase() === category.toLowerCase())
+              return (
+                <select
+                  aria-label="More categories"
+                  className={hit ? 'chip on' : 'chip'}
+                  value={hit?.[0] ?? ''}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  <option value="" disabled>More…</option>
+                  {categories[kind].slice(4).map(([name, g]) => (
+                    <option key={name} value={name}>{g} {name}</option>
+                  ))}
+                </select>
+              )
+            })()}
           </div>
           <input aria-label="Category name" placeholder="Or type your own" maxLength={64} value={category} onChange={(e) => setCategory(e.target.value)} />
         </fieldset>

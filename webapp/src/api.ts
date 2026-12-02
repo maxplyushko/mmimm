@@ -1,8 +1,9 @@
 const TOKEN_KEY = 'token'
 
 export type Group = { id: string; name: string; inviteCode: string }
-export type Me = { id: string; email: string; name: string; telegramLinked: boolean; currency: string; group: Group | null }
+export type Me = { id: string; email: string; name: string; telegramLinked: boolean; currency: string; categories: Categories | null; globalCategories: Categories | null; group: Group | null }
 export type Kind = 'expense' | 'income'
+export type Categories = Record<Kind, [string, string][]>
 export type Expense = {
   id: string
   user_id: string

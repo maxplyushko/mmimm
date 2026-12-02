@@ -22,6 +22,10 @@ class Repository(Protocol):
 
     async def link_telegram(self, user_id: str, tg_id: int) -> None: ...
 
+    async def get_global_categories(self) -> dict[str, list[list[str]]] | None: ...
+
+    async def set_categories(self, user_id: str | None, categories: dict[str, list[list[str]]]) -> None: ...
+
     async def get_group(self, group_id: str) -> Group | None: ...
 
     async def create_group(self, user_id: str, name: str) -> Group: ...
@@ -65,6 +69,7 @@ class JsonRepository:
             users=[User(**u) for u in d.get("users", [])],
             groups=[Group(**g) for g in d.get("groups", [])],
             expenses=[Expense.from_json(e) for e in d.get("expenses", [])],
+            categories=d.get("categories"),
         )
 
     async def _persist(self) -> None:
@@ -72,6 +77,7 @@ class JsonRepository:
             "users": [asdict(u) for u in self.doc.users],
             "groups": [asdict(g) for g in self.doc.groups],
             "expenses": [e.to_json() for e in self.doc.expenses],
+            "categories": self.doc.categories,
         }
         await asyncio.to_thread(self.storage.write, json.dumps(payload, indent=1))
 
@@ -103,6 +109,17 @@ class JsonRepository:
             user = await self.get_user(user_id)
             if user:
                 user.tg_id = tg_id
+            await self._persist()
+
+    async def get_global_categories(self) -> dict[str, list[list[str]]] | None:
+        return self.doc.categories
+
+    async def set_categories(self, user_id: str | None, categories: dict[str, list[list[str]]]) -> None:
+        async with self.lock:
+            if user_id is None:
+                self.doc.categories = categories
+            else:
+                (await self.get_user(user_id)).categories = categories
             await self._persist()
 
     async def get_group(self, group_id: str) -> Group | None:

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ApiError, type Expense, type Me, apiFetch, getToken, post, setToken } from './api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, post, put, setToken } from './api'
 import ExpenseDialog from './ExpenseDialog'
 import Ledger, { Summary } from './Ledger'
-import { type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, shiftRange } from './lib'
+import { NONE, PRESETS, mergeCategories, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
 import Stats from './Stats'
 
 type Tg = { initData: string; openLink?(url: string): void; ready?(): void }
@@ -143,7 +143,47 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   )
 }
 
+function CategoryEditor({ categories, defaults, path, onChange }: { categories: Categories; defaults: Categories; path: string; onChange: (m: Me) => void }) {
+  const [kind, setKind] = useState<Kind>('expense')
+  const [draft, setDraft] = useState(categories)
+  const [error, setError] = useState('')
+  const rows = draft[kind]
+  const edit = (next: [string, string][]) => setDraft({ ...draft, [kind]: next })
+  const save = () =>
+    put<Me>(path, draft)
+      .then((m) => {
+        setError('')
+        onChange(m)
+      })
+      .catch((e) => setError(e instanceof ApiError ? JSON.stringify(e.detail) : String(e)))
+  return (
+    <div className="cat-editor">
+      <div className="segmented" role="radiogroup" aria-label="Category type">
+        {(['expense', 'income'] as const).map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
+            {k === 'expense' ? 'Expense' : 'Income'}
+          </button>
+        ))}
+      </div>
+      {rows.map(([name, icon], i) => (
+        <div className="cat-row" key={i}>
+          <input className="cat-glyph" aria-label="Icon" placeholder="🙂" maxLength={16} value={icon} onChange={(e) => edit(rows.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} />
+          <input aria-label="Category name" placeholder="Name" maxLength={64} value={name} onChange={(e) => edit(rows.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} />
+          <button type="button" className="ghost destructive-text" aria-label={`Remove ${name}`} onClick={() => edit(rows.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      <div className="cat-actions">
+        <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '']])}>+ Add</button>
+        <button type="button" className="ghost" onClick={() => setDraft(defaults)}>Reset</button>
+        <button type="button" className="primary" disabled={draft === categories} onClick={save}>Save</button>
+      </div>
+      {error && <span className="error">{error}</span>}
+    </div>
+  )
+}
+
 type Tab = 'list' | 'stats' | 'account'
+const TABS: Tab[] = ['stats', 'list', 'account']
 const MODES: [RangeMode, string][] = [
   ['week', 'Week'],
   ['month', 'Month'],
@@ -159,6 +199,7 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
+  const touch = useRef<{ x: number; y: number } | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -174,6 +215,9 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
   useEffect(() => void load(), [load])
 
   const currency = mainCurrency(items) ?? me.currency
+  const shared = me.globalCategories ?? PRESETS
+  const categories = mergeCategories(me.categories ?? NONE, shared)
+  setGlyphs(categories)
   const inMain = items.filter((x) => x.currency === currency)
 
   return (
@@ -221,7 +265,23 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
         )}
       </header>
 
-      <main className={loading ? 'loading' : ''}>
+      <main
+        className={loading ? 'loading' : ''}
+        onTouchStart={(e) => {
+          const t = e.touches[0]
+          touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null
+        }}
+        onTouchEnd={(e) => {
+          const s = touch.current
+          touch.current = null
+          if (!s) return
+          const t = e.changedTouches[0]
+          const dx = t.clientX - s.x
+          if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(t.clientY - s.y)) return
+          const i = TABS.indexOf(tab) + (dx < 0 ? 1 : -1)
+          if (i >= 0 && i < TABS.length) setTab(TABS[i])
+        }}
+      >
         {error && <p className="error" role="alert">{error}</p>}
         {tab === 'list' && (
           <>
@@ -235,6 +295,10 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
             <p><strong>{me.name}</strong><br /><span className="muted">{me.email}</span></p>
             <h3>Shared group</h3>
             <GroupPanel me={me} onChange={setMe} />
+            <h3>My categories</h3>
+            <CategoryEditor categories={me.categories ?? NONE} defaults={NONE} path="/api/me/categories" onChange={setMe} />
+            <h3>Shared categories (everyone)</h3>
+            <CategoryEditor categories={shared} defaults={PRESETS} path="/api/categories" onChange={setMe} />
             <button className="ghost destructive-text" onClick={logout}>Log out</button>
           </div>
         )}
@@ -249,13 +313,13 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
       <nav className="tabs" aria-label="Sections">
         {(
           [
-            ['list', 'Transactions'],
-            ['stats', 'Report'],
-            ['account', 'Account'],
+            ['stats', 'Report', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+            ['list', 'Transactions', 'M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM9 7h6M9 11h6M9 15h4'],
+            ['account', 'Account', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'],
           ] as const
-        ).map(([t, label]) => (
-          <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
-            {label}
+        ).map(([t, label, d]) => (
+          <button key={t} aria-label={label} title={label} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
           </button>
         ))}
       </nav>
@@ -265,6 +329,7 @@ function Home({ me, setMe, logout }: { me: Me; setMe: (m: Me) => void; logout: (
           key={editing === 'new' ? 'new' : editing.id}
           item={editing === 'new' ? null : editing}
           currency={currency}
+          categories={categories}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)

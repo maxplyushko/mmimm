@@ -1,4 +1,4 @@
-import type { Expense, Kind } from './api'
+import type { Categories, Expense } from './api'
 
 export type RangeMode = 'month' | 'week' | 'year' | 'custom'
 export type Range = { mode: RangeMode; from: string; to: string }
@@ -63,7 +63,7 @@ export function mainCurrency(items: Expense[]) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
-export const PRESETS: Record<Kind, [string, string][]> = {
+export const PRESETS: Categories = {
   expense: [
     ['Food', '🍜'],
     ['Groceries', '🥦'],
@@ -84,7 +84,14 @@ export const PRESETS: Record<Kind, [string, string][]> = {
     ['Refund', '↩️'],
   ],
 }
-const GLYPHS = new Map(Object.values(PRESETS).flat().map(([n, g]) => [n.toLowerCase(), g]))
+export const NONE: Categories = { expense: [], income: [] }
+export const mergeCategories = (a: Categories, b: Categories): Categories => ({
+  expense: [...a.expense, ...b.expense.filter(([n]) => !a.expense.some(([m]) => m.toLowerCase() === n.toLowerCase()))],
+  income: [...a.income, ...b.income.filter(([n]) => !a.income.some(([m]) => m.toLowerCase() === n.toLowerCase()))],
+})
+const glyphMap = (c: Categories) => Object.values(c).flat().filter(([, g]) => g).map(([n, g]) => [n.toLowerCase(), g] as const)
+let GLYPHS = new Map(glyphMap(PRESETS))
+export const setGlyphs = (c: Categories) => void (GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c)]))
 export const glyph = (category: string) => GLYPHS.get(category.toLowerCase()) ?? category.trim().charAt(0).toUpperCase()
 
 const HUES = [12, 200, 140, 40, 280, 330, 90, 240, 170, 60]

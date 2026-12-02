@@ -133,3 +133,23 @@ def test_expense_edit_delete_and_kind(ctx):
     assert client.delete(url, headers=h2).status_code == 404
     assert client.delete(url, headers=h1).status_code == 204
     assert client.get("/api/expenses", headers=h1).json() == []
+
+
+def test_categories(ctx):
+    import asyncio
+
+    client, repo, settings, path = ctx
+    _, h = asyncio.run(make_user(repo, settings))
+    assert client.get("/api/me", headers=h).json()["categories"] is None
+    body = {"expense": [[" Cats ", "🐈"], ["  ", "x"]], "income": [["Pay", ""]]}
+    me = client.put("/api/me/categories", json=body, headers=h).json()
+    assert me["categories"] == {"expense": [["Cats", "🐈"]], "income": [["Pay", ""]]}
+    assert JsonRepository(LocalFileStorage(path)).doc.users[0].categories == me["categories"]
+    assert client.put("/api/me/categories", json={"expense": [["", "x"]], "income": []}, headers=h).status_code == 422
+    assert me["globalCategories"] is None
+    g = {"expense": [["Rent", "🏠"]], "income": []}
+    _, h2 = asyncio.run(make_user(repo, settings, "g2", "b@x.com"))
+    client.put("/api/categories", json=g, headers=h)
+    other = client.get("/api/me", headers=h2).json()
+    assert (other["globalCategories"], other["categories"]) == (g, None)
+    assert JsonRepository(LocalFileStorage(path)).doc.categories == g

@@ -36,6 +36,16 @@ class ExpenseCreate(BaseModel):
     kind: Literal["expense", "income"] = "expense"
 
 
+CategoryName = Annotated[str, Field(min_length=1, max_length=64)]
+CategoryIcon = Annotated[str, Field(max_length=16)]
+CategoryList = Annotated[list[tuple[CategoryName, CategoryIcon]], Field(max_length=50)]
+
+
+class Categories(BaseModel):
+    expense: CategoryList
+    income: CategoryList
+
+
 def expense_out(e) -> dict:
     return {**e.to_json()}
 
@@ -48,6 +58,8 @@ async def user_out(request: Request, user: User) -> dict:
         "name": user.name,
         "telegramLinked": user.tg_id is not None,
         "currency": request.app.state.settings.default_currency.upper(),
+        "categories": user.categories,
+        "globalCategories": await request.app.state.repo.get_global_categories(),
         "group": {"id": group.id, "name": group.name, "inviteCode": group.invite_code} if group else None,
     }
 
@@ -122,6 +134,23 @@ async def telegram_webhook(request: Request, x_telegram_bot_api_secret_token: An
 
 @router.get("/me")
 async def me(request: Request, user: CurrentUser):
+    return await user_out(request, user)
+
+
+async def _set_categories(request: Request, user_id: str | None, body: Categories) -> None:
+    cats = {k: [[n.strip(), i.strip()] for n, i in v if n.strip()] for k, v in body.model_dump().items()}
+    await request.app.state.repo.set_categories(user_id, cats)
+
+
+@router.put("/me/categories")
+async def set_my_categories(request: Request, user: CurrentUser, body: Categories):
+    await _set_categories(request, user.id, body)
+    return await user_out(request, user)
+
+
+@router.put("/categories")
+async def set_global_categories(request: Request, user: CurrentUser, body: Categories):
+    await _set_categories(request, None, body)
     return await user_out(request, user)
 
 
