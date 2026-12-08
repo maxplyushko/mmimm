@@ -226,6 +226,7 @@ main.loading { opacity: 0.55; }
   line-height: 1;
 }
 
+.day { content-visibility: auto; contain-intrinsic-size: auto 240px; }
 .day ul { list-style: none; margin: 0; padding: 4px; background: var(--surface); border-radius: 16px; }
 .tx {
   display: grid;
@@ -290,8 +291,7 @@ button.tx:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
   z-index: 3;
   display: flex;
   justify-content: center;
-  background: color-mix(in oklab, var(--paper) 88%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--paper);
   border-top: 1px solid var(--line);
   padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
 }

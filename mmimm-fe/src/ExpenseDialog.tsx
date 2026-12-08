@@ -32,7 +32,7 @@ export default function ExpenseDialog({
   const [to, setTo] = useState(item?.peer_id ?? '')
   const [members, setMembers] = useState<Member[]>([])
   const [amount, setAmount] = useState(item?.amount ?? '')
-  const [category, setCategory] = useState(item?.category ?? '')
+  const [category, setCategory] = useState(item?.category ?? categories.expense[0]?.[0] ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   const [date, setDate] = useState(item?.date ?? today())
   const [cur, setCur] = useState(item?.currency ?? currency)
@@ -167,7 +167,7 @@ export default function ExpenseDialog({
 
         <div className="segmented" role="radiogroup" aria-label={t('Type')}>
           {(item ? (p2p ? ['p2p'] : ['expense', 'income']) : inGroup ? ['expense', 'income', 'p2p'] : ['expense', 'income']).map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k as Expense['kind'])}>
+            <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k as Expense['kind']); if (!item && k !== 'p2p') setCategory(categories[k as 'expense' | 'income']?.[0]?.[0] ?? '') }}>
               {k === 'expense' ? t('Expense') : k === 'income' ? t('Income') : t('Transfer')}
             </button>
           ))}
