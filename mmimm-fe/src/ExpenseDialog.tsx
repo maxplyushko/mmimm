@@ -1,9 +1,14 @@
 import { type FormEvent, type PointerEvent, type TouchEvent, useEffect, useRef, useState } from 'react'
-import type { Categories, Expense, Member } from './api'
-import { type Body, ensureMembers } from './store'
+import { ApiError, apiFetch, type Categories, type Expense, type Member, del, post, put } from './api'
 import { t } from './i18n'
 import { Category, Lock } from './Ledger'
 import { catLabel, today } from './lib'
+
+function errorText(e: unknown) {
+  if (!(e instanceof ApiError)) return String(e)
+  if (Array.isArray(e.detail)) return e.detail.map((d: { loc?: string[]; msg: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join('; ')
+  return String(e.detail ?? e.message)
+}
 
 const LIMIT = 8
 
@@ -13,16 +18,14 @@ export default function ExpenseDialog({
   categories,
   inGroup,
   onClose,
-  onSave,
-  onDelete,
+  onSaved,
 }: {
   item: Expense | null
   currency: string
   categories: Categories
   inGroup: boolean
   onClose: () => void
-  onSave: (body: Body) => void
-  onDelete: () => void
+  onSaved: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [kind, setKind] = useState<Expense['kind']>(item?.kind ?? 'expense')
@@ -35,7 +38,9 @@ export default function ExpenseDialog({
   const [cur, setCur] = useState(item?.currency ?? currency)
   const [priv, setPriv] = useState(item?.private ?? false)
   const [expanded, setExpanded] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState('')
   const dragY = useRef<number | null>(null)
   const downOnBackdrop = useRef(false)
 
@@ -99,7 +104,7 @@ export default function ExpenseDialog({
   }
 
   useEffect(() => {
-    if (inGroup) ensureMembers().then((m) => { setMembers(m); setTo((v) => v || m[0]?.id || '') }, () => {})
+    if (inGroup) apiFetch<Member[]>('/api/groups/members').then((m) => { setMembers(m); setTo((v) => v || m[0]?.id || '') }, () => {})
   }, [inGroup])
 
   useEffect(() => {
@@ -127,10 +132,22 @@ export default function ExpenseDialog({
     }
   }, [item])
 
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      onSaved()
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const body = { kind, to: p2p ? to : undefined, amount, category, note, date, currency: cur || null, private: inGroup && priv }
-    onSave(body)
+    void run(() => (item ? put(`/api/expenses/${item.id}`, body) : post('/api/expenses', body)))
   }
 
   return (
@@ -143,7 +160,9 @@ export default function ExpenseDialog({
         <header className="sheet-head">
           <button type="button" className="ghost" onClick={dismiss}>{t('Cancel')}</button>
           <h2 id="sheet-title">{item ? t('Edit transaction') : t('New transaction')}</h2>
-          <button className="primary" disabled={!amount || (p2p ? !to : !category.trim())}>{t('Save')}</button>
+          <button className="primary" aria-busy={busy} disabled={busy || !amount || (p2p ? !to : !category.trim())}>
+            <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
+          </button>
         </header>
 
         <div className="segmented" role="radiogroup" aria-label={t('Type')}>
@@ -227,13 +246,17 @@ export default function ExpenseDialog({
           </label>
         </div>
 
+        {error && <p className="error" role="alert">{error}</p>}
+
         {item && (
           <div className="danger-zone">
             {confirmDelete ? (
               <>
                 <span>{t('Delete this transaction?')}</span>
                 <button type="button" className="ghost" onClick={() => setConfirmDelete(false)}>{t('Keep')}</button>
-                <button type="button" className="destructive" onClick={onDelete}>{t('Delete')}</button>
+                <button type="button" className="destructive" aria-busy={busy} disabled={busy} onClick={() => void run(() => del(`/api/expenses/${item.id}`))}>
+                  <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Delete')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
+                </button>
               </>
             ) : (
               <button type="button" className="ghost destructive-text" onClick={() => setConfirmDelete(true)}>{t('Delete transaction')}</button>
