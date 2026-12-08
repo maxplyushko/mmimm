@@ -31,90 +31,14 @@ function verifyToken(idToken) {
   return info;
 }
 
-const CHUNK = 30000;
-const CACHE_TTL = 21600;
-const FLUSH_DELAY_MS = 60000;
-
-function cacheGetDoc() {
-  const c = CacheService.getScriptCache();
-  const n = Number(c.get('doc:n'));
-  if (!n) return null;
-  const keys = Array.from({ length: n }, (_, i) => 'doc:' + i);
-  const parts = c.getAll(keys);
-  let s = '';
-  for (const k of keys) {
-    if (parts[k] == null) return null;
-    s += parts[k];
-  }
-  return JSON.parse(s);
-}
-
-function cachePutDoc(doc) {
-  const s = JSON.stringify(doc);
-  const m = {};
-  let n = 0;
-  for (let i = 0; i < s.length; ) {
-    let end = Math.min(i + CHUNK, s.length);
-    const last = s.charCodeAt(end - 1);
-    if (end < s.length && last >= 0xd800 && last <= 0xdbff) end--;
-    m['doc:' + n++] = s.slice(i, end);
-    i = end;
-  }
-  m['doc:n'] = String(n);
-  CacheService.getScriptCache().putAll(m, CACHE_TTL);
-}
-
-function normalizeDoc(d) {
-  return { users: d.users || [], groups: d.groups || [], expenses: d.expenses || [], categories: d.categories || null };
-}
-
 function loadDoc() {
-  const cached = cacheGetDoc();
-  if (cached) return normalizeDoc(cached);
   const raw = DriveApp.getFileById(prop('DATA_FILE_ID')).getBlob().getDataAsString().trim();
-  const doc = normalizeDoc(raw ? JSON.parse(raw) : {});
-  cachePutDoc(doc);
-  return doc;
+  const d = raw ? JSON.parse(raw) : {};
+  return { users: d.users || [], groups: d.groups || [], expenses: d.expenses || [], categories: d.categories || null };
 }
 
 function saveDoc(doc) {
   DriveApp.getFileById(prop('DATA_FILE_ID')).setContent(JSON.stringify(doc, null, 1));
-}
-
-function scheduleFlush() {
-  if (ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'flushDoc')) return;
-  ScriptApp.newTrigger('flushDoc').timeBased().after(FLUSH_DELAY_MS).create();
-}
-
-function commitDoc(doc) {
-  cachePutDoc(doc);
-  CacheService.getScriptCache().put('doc:dirty', '1', CACHE_TTL);
-  scheduleFlush();
-}
-
-function flushDoc() {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'flushDoc').forEach((t) => ScriptApp.deleteTrigger(t));
-    const cache = CacheService.getScriptCache();
-    if (!cache.get('doc:dirty')) return;
-    const doc = cacheGetDoc();
-    if (!doc) {
-      console.error('dirty doc evicted from cache before flush');
-      cache.remove('doc:dirty');
-      return;
-    }
-    try {
-      saveDoc(doc);
-    } catch (err) {
-      scheduleFlush();
-      throw err;
-    }
-    cache.remove('doc:dirty');
-  } finally {
-    lock.releaseLock();
-  }
 }
 
 function validateCategories(body) {
@@ -297,7 +221,7 @@ function handle(req) {
     const known = doc.users.find((u) => u.sub === info.sub);
     const user = upsertUser(doc, info);
     const r = route(doc, user, String(req.method || 'GET').toUpperCase(), String(req.path || ''), req.body);
-    if (r.write || !known) commitDoc(doc);
+    if (r.write || !known) saveDoc(doc);
     return { status: r.status || 200, data: r.out };
   } finally {
     lock.releaseLock();
