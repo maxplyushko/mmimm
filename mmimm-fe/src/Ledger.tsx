@@ -101,7 +101,7 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
                       {x.note && <span className="tx-note">{x.note}</span>}
                       {showWho && <span className="sr-only">{t('Added by')} {author}</span>}
                     </span>
-                    <span className={`tx-amt ${x.kind === 'income' ? 'in-text' : ''}`}>{showWho && x.kind === 'p2p' ? money(Number(x.amount), x.currency) : money(signedAmount(x), x.currency, true)}</span>
+                    <span className={`tx-amt ${x.kind === 'income' ? 'in-text' : 'out-text'}`}>{showWho && x.kind === 'p2p' ? money(Number(x.amount), x.currency) : money(signedAmount(x), x.currency, true)}</span>
                   </>
                 )
                 return (
