@@ -1,0 +1,11 @@
+services:
+  - type: web
+    runtime: static
+    name: mmimm-fe
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_GAS_URL
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false

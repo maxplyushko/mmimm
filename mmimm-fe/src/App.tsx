@@ -1,0 +1,410 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, post, put, readCache, setToken, writeCache } from './api'
+import ExpenseDialog from './ExpenseDialog'
+import Ledger, { Summary } from './Ledger'
+import { NONE, PRESETS, mergeCategories, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
+import { GUEST_ENABLED, GUEST_TOKEN } from './guest'
+import Stats from './Stats'
+import { LOCALES, type Locale, getLocale, setLocale, t } from './i18n'
+
+function useAuth() {
+  const [authed, setAuthed] = useState(() => !!getToken())
+  const login = (credential: string) => {
+    setToken(credential)
+    setAuthed(true)
+  }
+  const logout = () => {
+    setToken(null)
+    setAuthed(false)
+  }
+  return { authed, login, logout }
+}
+
+function SignIn({ login }: { login: (credential: string) => void }) {
+  const btn = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const init = () => {
+      const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google
+      if (!g || !btn.current) return false
+      g.accounts.id.initialize({ client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID, callback: (r: { credential: string }) => login(r.credential) })
+      g.accounts.id.renderButton(btn.current, { theme: 'outline', size: 'large', text: 'signin_with' })
+      return true
+    }
+    if (init()) return
+    const t = setInterval(() => init() && clearInterval(t), 100)
+    return () => clearInterval(t)
+  }, [login])
+  return (
+    <div className="auth">
+      <div className="auth-bg" aria-hidden>
+        <span className="orb orb-1" />
+        <span className="orb orb-2" />
+        <span className="orb orb-3" />
+      </div>
+      <div className="auth-body">
+        <header className="auth-head">
+          <h1 aria-label="MMiMM"><Logo /></h1>
+          <p className="muted">{t('My Money is My Money')}</p>
+        </header>
+        <div className="auth-card">
+          <p className="muted">{t('Sign in to continue')}</p>
+          <div ref={btn} />
+          {GUEST_ENABLED && <button className="ghost" onClick={() => login(GUEST_TOKEN)}>{t('Continue as guest')}</button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const run = (path: string, data: unknown) =>
+    post<Me>(path, data).then(onChange).catch((e) => setError(e instanceof ApiError ? String(e.detail) : String(e)))
+  if (me.group)
+    return (
+      <div className="group-card">
+        <strong>{me.group.name}</strong>
+        <button type="button" className="invite" onClick={() => void navigator.clipboard.writeText(me.group!.inviteCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>
+          <span className="muted">{t('Invite code:')}</span>
+          <code>{me.group.inviteCode}</code>
+          <span className="copy" role="status">{copied ? t('Copied') : t('Copy')}</span>
+        </button>
+      </div>
+    )
+  return (
+    <div className="group-form">
+      <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('Group name / invite code')} />
+      <button onClick={() => run('/api/groups', { name: value })}>{t('Create')}</button>
+      <button onClick={() => run('/api/groups/join', { code: value })}>{t('Join')}</button>
+      {error && <span className="error">{error}</span>}
+    </div>
+  )
+}
+
+function CategoryEditor({ categories, defaults, path, onChange }: { categories: Categories; defaults: Categories; path: string; onChange: (m: Me) => void }) {
+  const [kind, setKind] = useState<Kind>('expense')
+  const [draft, setDraft] = useState(categories)
+  const [error, setError] = useState('')
+  const rows = draft[kind]
+  const edit = (next: [string, string][]) => setDraft({ ...draft, [kind]: next })
+  const save = () =>
+    put<Me>(path, draft)
+      .then((m) => {
+        setError('')
+        onChange(m)
+      })
+      .catch((e) => setError(e instanceof ApiError ? JSON.stringify(e.detail) : String(e)))
+  return (
+    <div className="cat-editor">
+      <div className="segmented" role="radiogroup" aria-label={t('Category type')}>
+        {(['expense', 'income'] as const).map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
+            {k === 'expense' ? t('Expense') : t('Income')}
+          </button>
+        ))}
+      </div>
+      {rows.map(([name, icon], i) => (
+        <div className="cat-row" key={i}>
+          <input className="cat-glyph" aria-label={t('Icon')} placeholder="🙂" maxLength={16} value={icon} onChange={(e) => edit(rows.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} />
+          <input aria-label={t('Category name')} placeholder={t('Name')} maxLength={64} value={name} onChange={(e) => edit(rows.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} />
+          <button type="button" className="ghost destructive-text" aria-label={`${t('Remove')} ${name}`} onClick={() => edit(rows.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      <div className="cat-actions">
+        <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '']])}>{t('+ Add')}</button>
+        <button type="button" className="ghost" onClick={() => setDraft(defaults)}>{t('Reset')}</button>
+        <button type="button" className="primary" disabled={draft === categories} onClick={save}>{t('Save')}</button>
+      </div>
+      {error && <span className="error">{error}</span>}
+    </div>
+  )
+}
+
+const catCount = (c: Categories) => c.expense.length + c.income.length
+
+type Tab = 'list' | 'stats' | 'account'
+const TABS: Tab[] = ['stats', 'list', 'account']
+const MODES: [RangeMode, string][] = [
+  ['week', 'Week'],
+  ['month', 'Month'],
+  ['year', 'Year'],
+  ['custom', 'Custom'],
+]
+
+const SCOPE_KEY = 'mmimm.defaultScope'
+
+function Logo() {
+  return (
+    <span className="logo" aria-hidden="true">
+      <span>MM</span><span className="logo-i"><b /><u /></span><span>MM</span>
+    </span>
+  )
+}
+
+function Coins() {
+  return (
+    <div className="coins" aria-hidden="true">
+      {[0, 1, 2].map((i) => <i key={i} style={{ animationDelay: `${i * 0.16}s` }} />)}
+    </div>
+  )
+}
+
+function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void; logout: () => void; onLocale: (l: Locale) => void }) {
+  const [tab, setTab] = useState<Tab>('list')
+  const [scope, setScope] = useState<'me' | 'group'>(() => (me.group && localStorage.getItem(SCOPE_KEY) === 'group' ? 'group' : 'me'))
+  const [defaultScope, setDefaultScope] = useState(() => localStorage.getItem(SCOPE_KEY) ?? 'me')
+  const [range, setRange] = useState<Range>(() => rangeFor('month', new Date()))
+  const cacheKey = (s: string, r: Range) => `exp:${s}:${r.from}:${r.to}`
+  const [items, setItems] = useState<Expense[]>(() => readCache<Expense[]>(cacheKey(scope, range)) ?? [])
+  const [pickOpen, setPickOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState<Expense | 'new' | null>(null)
+  const touch = useRef<{ x: number; y: number; drag: boolean } | null>(null)
+  const mainRef = useRef<HTMLElement>(null)
+
+  const load = useCallback(() => {
+    setLoading(true)
+    const q = new URLSearchParams({ scope, from: range.from, to: range.to })
+    return apiFetch<Expense[]>(`/api/expenses?${q}`)
+      .then((r) => {
+        setItems(r)
+        writeCache(cacheKey(scope, range), r)
+        setError('')
+      })
+      .catch((e) => setError(String(e)))
+      .finally(() => setLoading(false))
+  }, [scope, range])
+  useEffect(() => void load(), [load])
+
+  const currency = mainCurrency(items) ?? me.currency
+  const shared = me.globalCategories ?? PRESETS
+  const categories = mergeCategories(me.categories ?? NONE, shared)
+  setGlyphs(categories)
+  const inMain = items.filter((x) => x.currency === currency)
+
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="top-row">
+          <h1 aria-label="MMiMM"><Logo /></h1>
+          {me.group && (
+            <div className="scope" role="radiogroup" aria-label={t('Whose transactions')}>
+              {(['me', 'group'] as const).map((s) => (
+                <button key={s} role="radio" aria-checked={scope === s} className={scope === s ? 'on' : ''} onClick={() => setScope(s)}>
+                  {s === 'me' ? t('Mine') : me.group!.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {tab !== 'account' && (
+          <>
+            <div className="range">
+              <button className="icon" aria-label={t('Previous period')} onClick={() => setRange(shiftRange(range, -1))}>‹</button>
+              <button className="range-label" aria-live="polite" aria-expanded={pickOpen} onClick={() => setPickOpen(!pickOpen)}>{rangeLabel(range)}</button>
+              <button className="icon" aria-label={t('Next period')} onClick={() => setRange(shiftRange(range, 1))}>›</button>
+            </div>
+            <div className={`fold${pickOpen ? '' : ' shut'}`} inert={!pickOpen}><div className="modes" role="radiogroup" aria-label={t('Period length')}>
+              {MODES.map(([m, label]) => (
+                <button
+                  key={m}
+                  role="radio"
+                  aria-checked={range.mode === m}
+                  className={range.mode === m ? 'on' : ''}
+                  onClick={() => setRange(m === 'custom' ? { ...range, mode: 'custom' } : rangeFor(m, parse(range.from)))}
+                >
+                  {t(label)}
+                </button>
+              ))}
+            </div></div>
+            <div className={`fold${pickOpen && range.mode === 'custom' ? '' : ' shut'}`} inert={!(pickOpen && range.mode === 'custom')}>
+              <div className="custom">
+                <label>{t('From')} <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+                <label>{t('To')} <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+              </div>
+            </div>
+          </>
+        )}
+        <div className={loading ? 'progress on' : 'progress'} aria-hidden="true" />
+      </header>
+
+      <main
+        ref={mainRef}
+        className={loading ? 'loading' : ''}
+        onTouchStart={(e) => {
+          const t = e.touches[0]
+          touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, drag: false } : null
+        }}
+        onTouchMove={(e) => {
+          const s = touch.current
+          if (!s) return
+          const dx = e.touches[0].clientX - s.x
+          const dy = e.touches[0].clientY - s.y
+          if (!s.drag && (Math.abs(dx) < 10 || Math.abs(dx) < 1.5 * Math.abs(dy))) return
+          s.drag = true
+          const i = TABS.indexOf(tab) + (dx < 0 ? 1 : -1)
+          mainRef.current!.style.translate = `${i >= 0 && i < TABS.length ? dx : dx / 4}px`
+        }}
+        onTouchEnd={async (e) => {
+          const s = touch.current
+          touch.current = null
+          const el = mainRef.current
+          if (!s?.drag || !el) return
+          const dx = e.changedTouches[0].clientX - s.x
+          const i = TABS.indexOf(tab) + (dx < 0 ? 1 : -1)
+          const go = Math.abs(dx) > 60 && i >= 0 && i < TABS.length
+          const w = window.innerWidth
+          const out = dx < 0 ? -w : w
+          const opts = { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' as const }
+          const move = (from: number, to: number) => el.animate({ translate: [`${from}px`, `${to}px`] }, opts).finished
+          const cur = parseFloat(el.style.translate) || 0
+          if (!go) {
+            await move(cur, 0)
+            el.style.translate = ''
+            el.getAnimations().forEach((a) => a.cancel())
+            return
+          }
+          await move(cur, out)
+          flushSync(() => setTab(TABS[i]))
+          el.style.translate = ''
+          el.getAnimations().forEach((a) => a.cancel())
+          el.animate({ translate: [`${-out}px`, '0px'] }, { ...opts, fill: 'none' })
+        }}
+      >
+        {error && <p className="error" role="alert">{error}</p>}
+        {tab !== 'account' && loading && !items.length && (
+          <div className="skeleton" role="status" aria-label={t('Loading…')}>
+            <div className="sk sk-summary" />
+            {[0, 1, 2, 3].map((i) => <div key={i} className="sk sk-row" style={{ animationDelay: `${i * 0.12}s` }} />)}
+          </div>
+        )}
+        {tab === 'list' && !(loading && !items.length) && (
+          <>
+            <Summary items={inMain} currency={currency} />
+            <Ledger items={items} me={me} showWho={scope === 'group'} onEdit={setEditing} />
+          </>
+        )}
+        {tab === 'stats' && !(loading && !items.length) && <Stats items={items} currency={currency} range={range} />}
+        {tab === 'account' && (
+          <div className="account">
+            <section className="profile">
+              <span className="avatar" aria-hidden="true">{(me.name || me.email).trim().charAt(0).toUpperCase()}</span>
+              <div className="ident">
+                <strong>{me.name}</strong>
+                <span>{me.email}</span>
+              </div>
+              <button className="logout" onClick={logout}>{t('Log out')}</button>
+            </section>
+            <section className="set">
+              <h3>{t('Preferences')}</h3>
+              <div className="card">
+                <div className="field">
+                  <span className="field-label" id="lbl-lang">{t('Language')}</span>
+                  <div className="segmented" role="radiogroup" aria-labelledby="lbl-lang">
+                    {LOCALES.map(([l, label]) => (
+                      <button key={l} type="button" role="radio" aria-checked={getLocale() === l} className={getLocale() === l ? 'on' : ''} onClick={() => onLocale(l)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {me.group && (
+                  <div className="field">
+                    <span className="field-label" id="lbl-view">{t('Default view')}</span>
+                    <div className="segmented" role="radiogroup" aria-labelledby="lbl-view">
+                      {(['me', 'group'] as const).map((s) => (
+                        <button key={s} type="button" role="radio" aria-checked={defaultScope === s} className={defaultScope === s ? 'on' : ''}
+                          onClick={() => { localStorage.setItem(SCOPE_KEY, s); setDefaultScope(s) }}>
+                          {s === 'me' ? t('Mine') : me.group!.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+            <section className="set">
+              <h3>{t('Shared group')}</h3>
+              <div className="card"><GroupPanel me={me} onChange={setMe} /></div>
+            </section>
+            <section className="set">
+              <h3>{t('Categories')}</h3>
+              <div className="card flush">
+                <details>
+                  <summary><span>{t('My categories')}</span><span className="muted">{catCount(me.categories ?? NONE)}</span></summary>
+                  <CategoryEditor categories={me.categories ?? NONE} defaults={NONE} path="/api/me/categories" onChange={setMe} />
+                </details>
+                <details>
+                  <summary><span>{t('Shared categories (everyone)')}</span><span className="muted">{catCount(shared)}</span></summary>
+                  <CategoryEditor categories={shared} defaults={PRESETS} path="/api/categories" onChange={setMe} />
+                </details>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+
+      {tab === 'list' && (
+        <button className="fab" aria-label={t('Add transaction')} onClick={() => setEditing('new')}>
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      )}
+
+      <nav className="tabs" aria-label={t('Sections')}>
+        {(
+          [
+            ['stats', 'Report', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+            ['list', 'Transactions', 'M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22zM9 7h6M9 11h6M9 15h4'],
+            ['account', 'Account', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'],
+          ] as const
+        ).map(([id, label, d]) => (
+          <button key={id} aria-label={t(label)} title={t(label)} aria-current={tab === id ? 'page' : undefined} onClick={() => (document.startViewTransition ? document.startViewTransition(() => flushSync(() => setTab(id))) : setTab(id))}>
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+          </button>
+        ))}
+      </nav>
+
+      {editing && (
+        <ExpenseDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          item={editing === 'new' ? null : editing}
+          currency={currency}
+          categories={categories}
+          inGroup={!!me.group}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            void load()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+export default function App() {
+  const { authed, login, logout } = useAuth()
+  const [me, setMeState] = useState<Me | null>(() => (authed ? readCache<Me>('me') : null))
+  const setMe = (m: Me) => {
+    setMeState(m)
+    writeCache('me', m)
+  }
+  const [, setTick] = useState(0)
+  const onLocale = (l: Locale) => {
+    setLocale(l)
+    setTick((n) => n + 1)
+  }
+  useEffect(() => {
+    if (authed)
+      apiFetch<Me>('/api/me').then(setMe).catch((e) => {
+        if (e instanceof ApiError && e.status === 401) logout()
+      })
+  }, [authed])
+  if (!authed) return <SignIn login={login} />
+  if (!me) return <div className="boot" role="status" aria-label={t('Loading…')}><Coins /></div>
+  return <Home key={getLocale()} me={me} setMe={setMe} logout={logout} onLocale={onLocale} />
+}

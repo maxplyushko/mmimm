@@ -1,0 +1,103 @@
+import type { Categories, Expense } from './api'
+import { getLocale, t } from './i18n'
+
+export type RangeMode = 'month' | 'week' | 'year' | 'custom'
+export type Range = { mode: RangeMode; from: string; to: string }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+export const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const parse = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+export const today = () => iso(new Date())
+
+export function rangeFor(mode: RangeMode, anchor: Date): Range {
+  const y = anchor.getFullYear()
+  const m = anchor.getMonth()
+  if (mode === 'year') return { mode, from: iso(new Date(y, 0, 1)), to: iso(new Date(y, 11, 31)) }
+  if (mode === 'week') {
+    const start = new Date(y, m, anchor.getDate() - ((anchor.getDay() + 6) % 7))
+    return { mode, from: iso(start), to: iso(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6)) }
+  }
+  return { mode: mode === 'custom' ? 'custom' : 'month', from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) }
+}
+
+export function shiftRange(r: Range, dir: 1 | -1): Range {
+  const from = parse(r.from)
+  if (r.mode === 'month') return rangeFor('month', new Date(from.getFullYear(), from.getMonth() + dir, 1))
+  if (r.mode === 'year') return rangeFor('year', new Date(from.getFullYear() + dir, 0, 1))
+  const span = Math.round((parse(r.to).getTime() - from.getTime()) / 86400000) + 1
+  const move = (s: string) => {
+    const d = parse(s)
+    return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + span * dir))
+  }
+  return { ...r, from: move(r.from), to: move(r.to) }
+}
+
+export function rangeLabel(r: Range) {
+  const from = parse(r.from)
+  if (r.mode === 'month') return from.toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' })
+  if (r.mode === 'year') return String(from.getFullYear())
+  const short = (d: Date) => d.toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' })
+  return `${short(from)} – ${short(parse(r.to))}`
+}
+
+export function dayLabel(s: string) {
+  const diff = Math.round((parse(today()).getTime() - parse(s).getTime()) / 86400000)
+  if (diff === 0) return t('Today')
+  if (diff === 1) return t('Yesterday')
+  return parse(s).toLocaleDateString(getLocale(), { weekday: 'long', month: 'short', day: 'numeric' })
+}
+
+export function money(amount: number, currency: string, signed = false) {
+  const text = new Intl.NumberFormat(getLocale(), { style: 'currency', currency, maximumFractionDigits: 2 }).format(Math.abs(amount))
+  if (!signed || amount === 0) return text
+  return (amount > 0 ? '+' : '−') + text
+}
+
+export const signedAmount = (x: Expense) => (x.kind === 'income' ? 1 : -1) * Number(x.amount)
+
+export function mainCurrency(items: Expense[]) {
+  const counts = new Map<string, number>()
+  for (const x of items) counts.set(x.currency, (counts.get(x.currency) ?? 0) + 1)
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
+export const PRESETS: Categories = {
+  expense: [
+    ['Food', '🍜'],
+    ['Groceries', '🥦'],
+    ['Transport', '🚌'],
+    ['Home', '🏠'],
+    ['Bills', '🧾'],
+    ['Shopping', '🛍️'],
+    ['Health', '💊'],
+    ['Fun', '🎬'],
+    ['Travel', '✈️'],
+    ['Gifts', '🎁'],
+  ],
+  income: [
+    ['Salary', '💼'],
+    ['Freelance', '🧑‍💻'],
+    ['Gift', '🎁'],
+    ['Interest', '📈'],
+    ['Refund', '↩️'],
+  ],
+}
+export const NONE: Categories = { expense: [], income: [] }
+export const mergeCategories = (a: Categories, b: Categories): Categories => ({
+  expense: [...a.expense, ...b.expense.filter(([n]) => !a.expense.some(([m]) => m.toLowerCase() === n.toLowerCase()))],
+  income: [...a.income, ...b.income.filter(([n]) => !a.income.some(([m]) => m.toLowerCase() === n.toLowerCase()))],
+})
+const glyphMap = (c: Categories) => Object.values(c).flat().filter(([, g]) => g).map(([n, g]) => [n.toLowerCase(), g] as const)
+let GLYPHS = new Map(glyphMap(PRESETS))
+export const setGlyphs = (c: Categories) => void (GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c)]))
+export const glyph = (category: string) => GLYPHS.get(category.toLowerCase()) ?? category.trim().charAt(0).toUpperCase()
+
+const HUES = [12, 200, 140, 40, 280, 330, 90, 240, 170, 60]
+export function hue(category: string) {
+  let h = 0
+  for (const c of category.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return HUES[h % HUES.length]
+}

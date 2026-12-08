@@ -1,0 +1,244 @@
+import { type FormEvent, type PointerEvent, type TouchEvent, useEffect, useRef, useState } from 'react'
+import { ApiError, type Categories, type Expense, type Kind, del, post, put } from './api'
+import { t } from './i18n'
+import { Category, Lock } from './Ledger'
+import { today } from './lib'
+
+function errorText(e: unknown) {
+  if (!(e instanceof ApiError)) return String(e)
+  if (Array.isArray(e.detail)) return e.detail.map((d: { loc?: string[]; msg: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join('; ')
+  return String(e.detail ?? e.message)
+}
+
+const LIMIT = 8
+
+export default function ExpenseDialog({
+  item,
+  currency,
+  categories,
+  inGroup,
+  onClose,
+  onSaved,
+}: {
+  item: Expense | null
+  currency: string
+  categories: Categories
+  inGroup: boolean
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [kind, setKind] = useState<Kind>(item?.kind ?? 'expense')
+  const [amount, setAmount] = useState(item?.amount ?? '')
+  const [category, setCategory] = useState(item?.category ?? '')
+  const [note, setNote] = useState(item?.note ?? '')
+  const [date, setDate] = useState(item?.date ?? today())
+  const [cur, setCur] = useState(item?.currency ?? currency)
+  const [priv, setPriv] = useState(item?.private ?? false)
+  const [expanded, setExpanded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState('')
+  const dragY = useRef<number | null>(null)
+  const downOnBackdrop = useRef(false)
+
+  const list = categories[kind]
+  const ci = list.findIndex(([n]) => n.toLowerCase() === category.toLowerCase())
+  const shown = expanded || list.length <= LIMIT ? list : ci >= LIMIT ? [...list.slice(0, LIMIT - 1), list[ci]] : list.slice(0, LIMIT)
+
+  const dismiss = () => {
+    const d = ref.current
+    if (!d || d.classList.contains('closing')) return
+    d.classList.add('closing')
+    d.style.transition = d.style.translate = ''
+    setTimeout(onClose, 250)
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLDialogElement>) => {
+    const d = e.currentTarget
+    downOnBackdrop.current = e.target === d
+    if (!downOnBackdrop.current && e.clientY - d.getBoundingClientRect().top < 56) dragY.current = e.clientY
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDialogElement>) => {
+    if (dragY.current === null) return
+    const d = e.currentTarget
+    const dy = Math.max(0, e.clientY - dragY.current)
+    if (dy > 4 && !d.hasPointerCapture(e.pointerId)) d.setPointerCapture(e.pointerId)
+    d.style.transition = 'none'
+    d.style.translate = `0 ${dy}px`
+  }
+  const onPointerUp = (e: PointerEvent<HTMLDialogElement>) => {
+    if (dragY.current === null) return
+    const dy = e.clientY - dragY.current
+    dragY.current = null
+    if (dy > 80) return dismiss()
+    e.currentTarget.style.transition = e.currentTarget.style.translate = ''
+  }
+
+  const touchY = useRef<number | null>(null)
+  const onTouchStart = (e: TouchEvent<HTMLDialogElement>) => {
+    const d = e.currentTarget
+    const t = e.target as HTMLElement
+    touchY.current = e.touches.length === 1 && d.scrollTop === 0 && !t.closest('.sheet-head, input, textarea, select') ? e.touches[0].clientY : null
+  }
+  const onTouchMove = (e: TouchEvent<HTMLDialogElement>) => {
+    if (touchY.current === null) return
+    const d = e.currentTarget
+    const dy = e.touches[0].clientY - touchY.current
+    if (dy <= 0 || d.scrollTop > 0) {
+      if (dy <= 0) touchY.current = null
+      return
+    }
+    d.style.transition = 'none'
+    d.style.translate = `0 ${dy}px`
+  }
+  const onTouchEnd = (e: TouchEvent<HTMLDialogElement>) => {
+    if (touchY.current === null) return
+    const dy = e.changedTouches[0].clientY - touchY.current
+    touchY.current = null
+    if (dy > 80) return dismiss()
+    e.currentTarget.style.transition = e.currentTarget.style.translate = ''
+  }
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d || d.open) return
+    d.showModal()
+    if (!item) d.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true })
+    const vv = window.visualViewport
+    if (!vv) return
+    const fit = () => {
+      d.style.height = `${vv.height}px`
+    }
+    fit()
+    vv.addEventListener('resize', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+    }
+  }, [item])
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      onSaved()
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const body = { kind, amount, category, note, date, currency: cur || null, private: inGroup && priv }
+    void run(() => (item ? put(`/api/expenses/${item.id}`, body) : post('/api/expenses', body)))
+  }
+
+  return (
+    <dialog ref={ref} className={`sheet ${kind}`} onClose={onClose} aria-labelledby="sheet-title"
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+      onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
+      onClick={(e) => e.target === e.currentTarget && downOnBackdrop.current && dismiss()}
+      onCancel={(e) => { e.preventDefault(); dismiss() }}>
+      <form onSubmit={submit}>
+        <header className="sheet-head">
+          <button type="button" className="ghost" onClick={dismiss}>{t('Cancel')}</button>
+          <h2 id="sheet-title">{item ? t('Edit transaction') : t('New transaction')}</h2>
+          <button className="primary" aria-busy={busy} disabled={busy || !amount || !category.trim()}>
+            <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
+          </button>
+        </header>
+
+        <div className="segmented" role="radiogroup" aria-label={t('Type')}>
+          {(['expense', 'income'] as const).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
+              {k === 'expense' ? t('Expense') : t('Income')}
+            </button>
+          ))}
+        </div>
+
+        <label className="amount-field">
+          <span className="sr-only">{t('Amount')}</span>
+          <span className="sign" aria-hidden>{kind === 'expense' ? '−' : '+'}</span>
+          <input
+            inputMode="decimal"
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="0"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            required
+          />
+          <input
+            className="cur"
+            aria-label={t('Currency')}
+            maxLength={3}
+            placeholder="CUR"
+            value={cur}
+            onChange={(e) => setCur(e.target.value.toUpperCase())}
+          />
+        </label>
+
+        {inGroup && (
+          <div className="priv-row">
+            {priv && <span id="priv-help" className="muted">{t('Hidden from group')}</span>}
+            <label className={priv ? 'priv on' : 'priv'}>
+              <input type="checkbox" role="switch" aria-describedby="priv-help" checked={priv} onChange={(e) => setPriv(e.target.checked)} />
+              <Lock />
+              {t('Only me')}
+            </label>
+          </div>
+        )}
+
+        <fieldset className="field">
+          <legend>{t('Category')}</legend>
+          <div className="cat-grid" role="radiogroup" aria-label={t('Category')}>
+            {shown.map(([name, g]) => (
+              <label key={name} className={category.toLowerCase() === name.toLowerCase() ? 'cat-tile on' : 'cat-tile'}>
+                <input type="radio" name="category" value={name} checked={category.toLowerCase() === name.toLowerCase()} onChange={() => setCategory(name)} />
+                <Category name={name} />
+                <span className="cat-name">{name}</span>
+              </label>
+            ))}
+          </div>
+          {list.length > LIMIT && (
+            <button type="button" className="ghost more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? t('Show fewer') : `${t('Show all')} (${list.length})`}
+            </button>
+          )}
+        </fieldset>
+
+        <div className="two">
+          <label className="field">
+            <span>{t('Date')}</span>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </label>
+          <label className="field">
+            <span>{t('Note')}</span>
+            <input placeholder={t('Optional')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </div>
+
+        {error && <p className="error" role="alert">{error}</p>}
+
+        {item && (
+          <div className="danger-zone">
+            {confirmDelete ? (
+              <>
+                <span>{t('Delete this transaction?')}</span>
+                <button type="button" className="ghost" onClick={() => setConfirmDelete(false)}>{t('Keep')}</button>
+                <button type="button" className="destructive" aria-busy={busy} disabled={busy} onClick={() => void run(() => del(`/api/expenses/${item.id}`))}>
+                  <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Delete')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
+                </button>
+              </>
+            ) : (
+              <button type="button" className="ghost destructive-text" onClick={() => setConfirmDelete(true)}>{t('Delete transaction')}</button>
+            )}
+          </div>
+        )}
+      </form>
+    </dialog>
+  )
+}
