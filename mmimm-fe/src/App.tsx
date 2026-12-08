@@ -206,16 +206,20 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
     const hit = readCache<Expense[]>(cacheKey(scope, range))
     setItems(hit ?? [])
     setLoading(!hit)
-    const q = new URLSearchParams({ scope, from: range.from, to: range.to })
-    return apiFetch<Expense[]>(`/api/expenses?${q}`)
+    const url = (s: string) => `/api/expenses?${new URLSearchParams({ scope: s, from: range.from, to: range.to })}`
+    const other = scope === 'me' ? 'group' : 'me'
+    return apiFetch<Expense[]>(url(scope))
       .then((r) => {
         setItems(r)
         writeCache(cacheKey(scope, range), r)
         setError('')
+        if (me.group && !readCache(cacheKey(other, range))) {
+          apiFetch<Expense[]>(url(other)).then((o) => writeCache(cacheKey(other, range), o)).catch(() => {})
+        }
       })
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false))
-  }, [scope, range])
+  }, [scope, range, me.group])
   useEffect(() => void load(), [load])
 
   const currency = mainCurrency(items) ?? me.currency
