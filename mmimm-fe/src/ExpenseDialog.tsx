@@ -198,12 +198,12 @@ export default function ExpenseDialog({
 
         {inGroup && (
           <div className="priv-row">
-            {priv && <span id="priv-help" className="muted">{t('Hidden from group')}</span>}
             <label className={priv ? 'priv on' : 'priv'}>
               <input type="checkbox" role="switch" aria-describedby="priv-help" checked={priv} onChange={(e) => setPriv(e.target.checked)} />
               <Lock />
               {t('Only me')}
             </label>
+            <span id="priv-help" className="muted">{priv ? t('Hidden from group') : t('Visible to group')}</span>
           </div>
         )}
 

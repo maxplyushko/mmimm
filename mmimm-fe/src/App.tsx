@@ -162,7 +162,6 @@ function CategoryEditor({ categories, path, onChange }: { categories: Categories
 const catCount = (c: Categories) => c.expense.length + c.income.length
 
 type Tab = 'list' | 'stats' | 'account'
-const TABS: Tab[] = ['stats', 'list', 'account']
 const MODES: [RangeMode, string][] = [
   ['week', 'Week'],
   ['month', 'Month'],
@@ -201,8 +200,11 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
   const touch = useRef<{ x: number; y: number; drag: boolean } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
+  const reqId = useRef(0)
+  const next = (dx: number) => (me.group ? (dx < 0 && scope === 'me' ? 'group' : dx > 0 && scope === 'group' ? 'me' : null) : null)
 
   const load = useCallback(() => {
+    const id = ++reqId.current
     const hit = readCache<Expense[]>(cacheKey(scope, range))
     setItems(hit ?? [])
     setLoading(!hit)
@@ -210,15 +212,16 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
     const other = scope === 'me' ? 'group' : 'me'
     return apiFetch<Expense[]>(url(scope))
       .then((r) => {
-        setItems(r)
         writeCache(cacheKey(scope, range), r)
+        if (id !== reqId.current) return
+        setItems(r)
         setError('')
         if (me.group && !readCache(cacheKey(other, range))) {
           apiFetch<Expense[]>(url(other)).then((o) => writeCache(cacheKey(other, range), o)).catch(() => {})
         }
       })
-      .catch((e) => setError(String(e)))
-      .finally(() => setLoading(false))
+      .catch((e) => { if (id === reqId.current) setError(String(e)) })
+      .finally(() => { if (id === reqId.current) setLoading(false) })
   }, [scope, range, me.group])
   useEffect(() => void load(), [load])
 
@@ -233,7 +236,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         <div className="top-row">
           <h1 aria-label="MMiMM"><Logo /></h1>
           {me.group && (
-            <div className="scope" role="radiogroup" aria-label={t('Whose transactions')}>
+            <div className="scope" style={tab === 'account' ? { visibility: 'hidden' } : undefined} role="radiogroup" aria-label={t('Whose transactions')}>
               {(['me', 'group'] as const).map((s) => (
                 <button key={s} role="radio" aria-checked={scope === s} className={scope === s ? 'on' : ''} onClick={() => setScope(s)}>
                   {s === 'me' ? t('Mine') : me.group!.name}
@@ -285,10 +288,10 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           if (!s) return
           const dx = e.touches[0].clientX - s.x
           const dy = e.touches[0].clientY - s.y
+          if (tab === 'account') return
           if (!s.drag && (Math.abs(dx) < 10 || Math.abs(dx) < 1.5 * Math.abs(dy))) return
           s.drag = true
-          const i = TABS.indexOf(tab) + (dx < 0 ? 1 : -1)
-          mainRef.current!.style.translate = `${i >= 0 && i < TABS.length ? dx : dx / 4}px`
+          mainRef.current!.style.translate = `${next(dx) ? dx : dx / 4}px`
         }}
         onTouchEnd={async (e) => {
           const s = touch.current
@@ -296,8 +299,8 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           const el = mainRef.current
           if (!s?.drag || !el) return
           const dx = e.changedTouches[0].clientX - s.x
-          const i = TABS.indexOf(tab) + (dx < 0 ? 1 : -1)
-          const go = Math.abs(dx) > 60 && i >= 0 && i < TABS.length
+          const target = next(dx)
+          const go = Math.abs(dx) > 60 && !!target
           const w = window.innerWidth
           const out = dx < 0 ? -w : w
           const opts = { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' as const }
@@ -310,7 +313,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             return
           }
           await move(cur, out)
-          flushSync(() => setTab(TABS[i]))
+          flushSync(() => setScope(target!))
           el.style.translate = ''
           el.getAnimations().forEach((a) => a.cancel())
           el.animate({ translate: [`${-out}px`, '0px'] }, { ...opts, fill: 'none' })

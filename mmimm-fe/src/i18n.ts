@@ -20,6 +20,7 @@ const RU: Record<string, string> = {
   Visibility: 'Видимость',
   'Only me': 'Только я',
   'Hidden from group': 'Скрыто от группы',
+  'Visible to group': 'Видно группе',
   Income: 'Доход',
   Transfer: 'Перевод',
   'Sent to': 'Кому',
