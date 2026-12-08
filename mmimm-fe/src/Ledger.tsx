@@ -14,10 +14,6 @@ export function Summary({ items, currency }: { items: Expense[]; currency: strin
     <section className={`summary${open ? '' : ' compact'}`} aria-label={t('Period summary')} onClick={toggle}>
       <button className="net-label" aria-expanded={open}>{t('Current balance')} {open ? '▴' : '▾'}</button>
       <p className={`net ${net <= 0 ? 'neg' : ''}`}>{(net <= 0 ? '−' : '') + money(net, currency)}</p>
-      <p className="compact-flows" aria-hidden={open}>
-        <span className="in-text">+{money(inflow, currency)}</span>
-        <span className="out-text">−{money(outflow, currency)}</span>
-      </p>
       <div className="split" aria-hidden style={{ ['--share' as string]: `${share}%` }}>
         <span className="in" />
         <span className="out" />

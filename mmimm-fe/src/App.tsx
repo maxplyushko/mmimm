@@ -107,7 +107,7 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   )
 }
 
-function CategoryEditor({ categories, defaults, path, onChange }: { categories: Categories; defaults: Categories; path: string; onChange: (m: Me) => void }) {
+function CategoryEditor({ categories, path, onChange }: { categories: Categories; path: string; onChange: (m: Me) => void }) {
   const [kind, setKind] = useState<Kind>('expense')
   const [draft, setDraft] = useState(categories)
   const [error, setError] = useState('')
@@ -150,7 +150,6 @@ function CategoryEditor({ categories, defaults, path, onChange }: { categories: 
       ))}
       <div className="cat-actions">
         <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '', '']])}>{t('+ Add')}</button>
-        <button type="button" className="ghost" onClick={() => setDraft(defaults)}>{t('Reset')}</button>
         <button type="button" className="primary" aria-busy={busy} disabled={busy || draft === categories} onClick={save}>
           <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
         </button>
@@ -372,7 +371,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
               <div className="card flush">
                 <details>
                   <summary><span>{t('Shared categories (everyone)')}</span><span className="muted">{catCount(shared)}</span></summary>
-                  <CategoryEditor categories={shared} defaults={PRESETS} path="/api/categories" onChange={setMe} />
+                  <CategoryEditor categories={shared} path="/api/categories" onChange={setMe} />
                 </details>
               </div>
             </section>

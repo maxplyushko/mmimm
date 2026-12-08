@@ -30,7 +30,6 @@ const RU: Record<string, string> = {
   'Category name': 'Название категории',
   Remove: 'Удалить',
   '+ Add': '+ Добавить',
-  Reset: 'Сбросить',
   Save: 'Сохранить',
   Week: 'Неделя',
   Month: 'Месяц',
