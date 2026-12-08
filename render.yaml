@@ -2,9 +2,12 @@ services:
   - type: web
     runtime: static
     name: mmimm-fe
+    rootDir: mmimm-fe
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     envVars:
+      - key: NODE_VERSION
+        value: 22
       - key: VITE_GAS_URL
         sync: false
       - key: VITE_GOOGLE_CLIENT_ID
