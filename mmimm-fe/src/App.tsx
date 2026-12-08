@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, post, put, readCache, setToken, writeCache } from './api'
 import ExpenseDialog from './ExpenseDialog'
 import Ledger, { Summary } from './Ledger'
-import { NONE, PRESETS, mergeCategories, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
+import { PRESETS, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
 import { GUEST_ENABLED, GUEST_TOKEN } from './guest'
 import Stats from './Stats'
 import { LOCALES, type Locale, getLocale, setLocale, t } from './i18n'
@@ -21,6 +21,17 @@ function useAuth() {
   return { authed, login, logout }
 }
 
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.9 2.4 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z" />
+      <path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  )
+}
+
 function SignIn({ login }: { login: (credential: string) => void }) {
   const btn = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -28,7 +39,7 @@ function SignIn({ login }: { login: (credential: string) => void }) {
       const g = (window as unknown as { google?: { accounts: { id: { initialize(o: unknown): void; renderButton(el: HTMLElement, o: unknown): void } } } }).google
       if (!g || !btn.current) return false
       g.accounts.id.initialize({ client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID, callback: (r: { credential: string }) => login(r.credential) })
-      g.accounts.id.renderButton(btn.current, { theme: 'outline', size: 'large', text: 'signin_with' })
+      g.accounts.id.renderButton(btn.current, { type: 'standard', size: 'large', width: Math.min(400, btn.current.offsetWidth) })
       return true
     }
     if (init()) return
@@ -49,7 +60,11 @@ function SignIn({ login }: { login: (credential: string) => void }) {
         </header>
         <div className="auth-card">
           <p className="muted">{t('Sign in to continue')}</p>
-          <div ref={btn} />
+          <div className="auth-btn g-wrap">
+            <GoogleIcon />
+            <span>{t('Sign in with Google')}</span>
+            <div ref={btn} className="g-overlay" />
+          </div>
           {GUEST_ENABLED && <button className="ghost" onClick={() => login(GUEST_TOKEN)}>{t('Continue as guest')}</button>}
         </div>
       </div>
@@ -89,7 +104,14 @@ function CategoryEditor({ categories, defaults, path, onChange }: { categories: 
   const [draft, setDraft] = useState(categories)
   const [error, setError] = useState('')
   const rows = draft[kind]
-  const edit = (next: [string, string][]) => setDraft({ ...draft, [kind]: next })
+  const edit = (next: Categories[Kind]) => setDraft({ ...draft, [kind]: next })
+  const upd = (i: number, k: 0 | 1 | 2, v: string) =>
+    edit(rows.map((r, j) => {
+      if (j !== i) return r
+      const n: [string, string, string] = [r[0], r[1], r[2] ?? '']
+      n[k] = v
+      return n
+    }))
   const save = () =>
     put<Me>(path, draft)
       .then((m) => {
@@ -108,13 +130,14 @@ function CategoryEditor({ categories, defaults, path, onChange }: { categories: 
       </div>
       {rows.map(([name, icon], i) => (
         <div className="cat-row" key={i}>
-          <input className="cat-glyph" aria-label={t('Icon')} placeholder="🙂" maxLength={16} value={icon} onChange={(e) => edit(rows.map((r, j) => (j === i ? [r[0], e.target.value] : r)))} />
-          <input aria-label={t('Category name')} placeholder={t('Name')} maxLength={64} value={name} onChange={(e) => edit(rows.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))} />
+          <input className="cat-glyph" aria-label={t('Icon')} placeholder="🙂" maxLength={16} value={icon} onChange={(e) => upd(i, 1, e.target.value)} />
+          <input aria-label={t('Category name')} placeholder={t('Name')} maxLength={64} value={name} onChange={(e) => upd(i, 0, e.target.value)} />
+          <input aria-label={t('Russian name')} placeholder={t('Russian name')} maxLength={64} value={rows[i][2] ?? ''} onChange={(e) => upd(i, 2, e.target.value)} />
           <button type="button" className="ghost destructive-text" aria-label={`${t('Remove')} ${name}`} onClick={() => edit(rows.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
       <div className="cat-actions">
-        <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '']])}>{t('+ Add')}</button>
+        <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '', '']])}>{t('+ Add')}</button>
         <button type="button" className="ghost" onClick={() => setDraft(defaults)}>{t('Reset')}</button>
         <button type="button" className="primary" disabled={draft === categories} onClick={save}>{t('Save')}</button>
       </div>
@@ -182,9 +205,8 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
 
   const currency = mainCurrency(items) ?? me.currency
   const shared = me.globalCategories ?? PRESETS
-  const categories = mergeCategories(me.categories ?? NONE, shared)
-  setGlyphs(categories)
-  const inMain = items.filter((x) => x.currency === currency)
+  setGlyphs(shared)
+  const inMain = items.filter((x) => x.currency === currency && !(scope === 'group' && x.kind === 'p2p'))
 
   return (
     <div className="app">
@@ -335,10 +357,6 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
               <h3>{t('Categories')}</h3>
               <div className="card flush">
                 <details>
-                  <summary><span>{t('My categories')}</span><span className="muted">{catCount(me.categories ?? NONE)}</span></summary>
-                  <CategoryEditor categories={me.categories ?? NONE} defaults={NONE} path="/api/me/categories" onChange={setMe} />
-                </details>
-                <details>
                   <summary><span>{t('Shared categories (everyone)')}</span><span className="muted">{catCount(shared)}</span></summary>
                   <CategoryEditor categories={shared} defaults={PRESETS} path="/api/categories" onChange={setMe} />
                 </details>
@@ -373,7 +391,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           key={editing === 'new' ? 'new' : editing.id}
           item={editing === 'new' ? null : editing}
           currency={currency}
-          categories={categories}
+          categories={shared}
           inGroup={!!me.group}
           onClose={() => setEditing(null)}
           onSaved={() => {

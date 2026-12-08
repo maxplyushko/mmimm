@@ -1,8 +1,8 @@
 import { type FormEvent, type PointerEvent, type TouchEvent, useEffect, useRef, useState } from 'react'
-import { ApiError, type Categories, type Expense, type Kind, del, post, put } from './api'
+import { ApiError, apiFetch, type Categories, type Expense, type Member, del, post, put } from './api'
 import { t } from './i18n'
 import { Category, Lock } from './Ledger'
-import { today } from './lib'
+import { catLabel, today } from './lib'
 
 function errorText(e: unknown) {
   if (!(e instanceof ApiError)) return String(e)
@@ -28,7 +28,9 @@ export default function ExpenseDialog({
   onSaved: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [kind, setKind] = useState<Kind>(item?.kind ?? 'expense')
+  const [kind, setKind] = useState<Expense['kind']>(item?.kind ?? 'expense')
+  const [to, setTo] = useState(item?.peer_id ?? '')
+  const [members, setMembers] = useState<Member[]>([])
   const [amount, setAmount] = useState(item?.amount ?? '')
   const [category, setCategory] = useState(item?.category ?? '')
   const [note, setNote] = useState(item?.note ?? '')
@@ -42,7 +44,8 @@ export default function ExpenseDialog({
   const dragY = useRef<number | null>(null)
   const downOnBackdrop = useRef(false)
 
-  const list = categories[kind]
+  const p2p = kind === 'p2p'
+  const list = p2p ? [] : categories[kind]
   const ci = list.findIndex(([n]) => n.toLowerCase() === category.toLowerCase())
   const shown = expanded || list.length <= LIMIT ? list : ci >= LIMIT ? [...list.slice(0, LIMIT - 1), list[ci]] : list.slice(0, LIMIT)
 
@@ -101,6 +104,10 @@ export default function ExpenseDialog({
   }
 
   useEffect(() => {
+    if (inGroup) apiFetch<Member[]>('/api/groups/members').then(setMembers, () => {})
+  }, [inGroup])
+
+  useEffect(() => {
     const d = ref.current
     if (!d || d.open) return
     d.showModal()
@@ -131,7 +138,7 @@ export default function ExpenseDialog({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const body = { kind, amount, category, note, date, currency: cur || null, private: inGroup && priv }
+    const body = { kind, to: p2p ? to : undefined, amount, category, note, date, currency: cur || null, private: inGroup && priv }
     void run(() => (item ? put(`/api/expenses/${item.id}`, body) : post('/api/expenses', body)))
   }
 
@@ -145,22 +152,22 @@ export default function ExpenseDialog({
         <header className="sheet-head">
           <button type="button" className="ghost" onClick={dismiss}>{t('Cancel')}</button>
           <h2 id="sheet-title">{item ? t('Edit transaction') : t('New transaction')}</h2>
-          <button className="primary" aria-busy={busy} disabled={busy || !amount || !category.trim()}>
+          <button className="primary" aria-busy={busy} disabled={busy || !amount || (p2p ? !to : !category.trim())}>
             <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
           </button>
         </header>
 
         <div className="segmented" role="radiogroup" aria-label={t('Type')}>
-          {(['expense', 'income'] as const).map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-              {k === 'expense' ? t('Expense') : t('Income')}
+          {(item ? (p2p ? ['p2p'] : ['expense', 'income']) : inGroup ? ['expense', 'income', 'p2p'] : ['expense', 'income']).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k as Expense['kind'])}>
+              {k === 'expense' ? t('Expense') : k === 'income' ? t('Income') : t('Transfer')}
             </button>
           ))}
         </div>
 
         <label className="amount-field">
           <span className="sr-only">{t('Amount')}</span>
-          <span className="sign" aria-hidden>{kind === 'expense' ? '−' : '+'}</span>
+          <span className="sign" aria-hidden>{kind === 'income' ? '+' : '−'}</span>
           <input
             inputMode="decimal"
             type="number"
@@ -192,6 +199,15 @@ export default function ExpenseDialog({
           </div>
         )}
 
+        {p2p ? (
+          <label className="field">
+            <span>{t('Recipient')}</span>
+            <select value={to} onChange={(e) => setTo(e.target.value)} required>
+              <option value="" disabled />
+              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </label>
+        ) : (
         <fieldset className="field">
           <legend>{t('Category')}</legend>
           <div className="cat-grid" role="radiogroup" aria-label={t('Category')}>
@@ -199,7 +215,7 @@ export default function ExpenseDialog({
               <label key={name} className={category.toLowerCase() === name.toLowerCase() ? 'cat-tile on' : 'cat-tile'}>
                 <input type="radio" name="category" value={name} checked={category.toLowerCase() === name.toLowerCase()} onChange={() => setCategory(name)} />
                 <Category name={name} />
-                <span className="cat-name">{name}</span>
+                <span className="cat-name">{catLabel(name)}</span>
               </label>
             ))}
           </div>
@@ -209,6 +225,7 @@ export default function ExpenseDialog({
             </button>
           )}
         </fieldset>
+        )}
 
         <div className="two">
           <label className="field">

@@ -8,7 +8,7 @@ type Db = { me: Me; expenses: Expense[] }
 
 const load = (): Db =>
   JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? {
-    me: { id: 'guest', email: 'guest@local', name: 'Guest', currency: 'USD', categories: null, globalCategories: null, group: null },
+    me: { id: 'guest', email: 'guest@local', name: 'Guest', currency: 'USD', globalCategories: null, group: null },
     expenses: [],
   }
 
@@ -18,11 +18,6 @@ export function guestFetch(method: string, path: string, body: any): { status: n
   const url = new URL(path, 'http://x')
   const p = url.pathname
   if (method === 'GET' && p === '/me') return { status: 200, data: db.me }
-  if (method === 'PUT' && p === '/me/categories') {
-    db.me.categories = body as Categories
-    save()
-    return { status: 200, data: db.me }
-  }
   if (method === 'PUT' && p === '/categories') {
     db.me.globalCategories = body as Categories
     save()

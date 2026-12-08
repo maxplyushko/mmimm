@@ -48,11 +48,12 @@ function validateCategories(body) {
     if (!Array.isArray(list) || list.length > 50) throw new HttpError(422, 'Invalid categories');
     out[k] = list
       .map((p) => {
-        if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof (p[1] ?? '') !== 'string') throw new HttpError(422, 'Invalid categories');
+        if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof (p[1] ?? '') !== 'string' || typeof (p[2] ?? '') !== 'string') throw new HttpError(422, 'Invalid categories');
         const name = p[0].trim();
         const icon = (p[1] ?? '').trim();
-        if (name.length > 64 || icon.length > 16) throw new HttpError(422, 'Invalid categories');
-        return [name, icon];
+        const ru = (p[2] ?? '').trim();
+        if (name.length > 64 || icon.length > 16 || ru.length > 64) throw new HttpError(422, 'Invalid categories');
+        return ru ? [name, icon, ru] : [name, icon];
       })
       .filter((p) => p[0]);
   }
@@ -65,15 +66,17 @@ function validateExpense(b) {
   if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) throw new HttpError(422, 'Invalid amount');
   const currency = b.currency == null || b.currency === '' ? prop('DEFAULT_CURRENCY') || 'USD' : b.currency;
   if (!/^[A-Za-z]{3}$/.test(currency)) throw new HttpError(422, 'Invalid currency');
-  const category = String(b.category ?? '').trim();
+  const kind = b.kind == null ? 'expense' : b.kind;
+  if (kind !== 'expense' && kind !== 'income' && kind !== 'p2p') throw new HttpError(422, 'Invalid kind');
+  const to = kind === 'p2p' ? String(b.to ?? '') : '';
+  if (kind === 'p2p' && !to) throw new HttpError(422, 'Recipient required');
+  const category = kind === 'p2p' ? 'Transfer' : String(b.category ?? '').trim();
   if (!category || category.length > 64) throw new HttpError(422, 'Invalid category');
   const note = String(b.note ?? '').trim();
   if (note.length > 500) throw new HttpError(422, 'Note too long');
   const date = b.date == null || b.date === '' ? new Date().toISOString().slice(0, 10) : b.date;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) throw new HttpError(422, 'Invalid date');
-  const kind = b.kind == null ? 'expense' : b.kind;
-  if (kind !== 'expense' && kind !== 'income') throw new HttpError(422, 'Invalid kind');
-  return { amount: String(Number(amount)), currency: currency.toUpperCase(), category, note, date, kind, private: !!b.private };
+  return { amount: String(Number(amount)), currency: currency.toUpperCase(), category, note, date, kind, peer_id: to || undefined, private: !!b.private };
 }
 
 function upsertUser(doc, info) {
@@ -82,7 +85,7 @@ function upsertUser(doc, info) {
     user.email = info.email;
     user.name = info.name;
   } else {
-    user = { id: Utilities.getUuid(), email: info.email, name: info.name, sub: info.sub, tg_id: null, group_id: null, categories: null };
+    user = { id: Utilities.getUuid(), email: info.email, name: info.name, sub: info.sub, tg_id: null, group_id: null };
     doc.users.push(user);
   }
   return user;
@@ -95,7 +98,6 @@ function userOut(doc, user) {
     email: user.email,
     name: user.name,
     currency: (prop('DEFAULT_CURRENCY') || 'USD').toUpperCase(),
-    categories: user.categories,
     globalCategories: doc.categories,
     group: group ? { id: group.id, name: group.name, inviteCode: group.invite_code } : null,
   };
@@ -104,7 +106,19 @@ function userOut(doc, user) {
 function ownExpense(doc, user, id) {
   const e = doc.expenses.find((x) => x.id === id && x.user_id === user.id);
   if (!e) throw new HttpError(404, 'Expense not found');
+  if (e.link_id && e.kind === 'income') throw new HttpError(403, 'Received transfer is read-only');
   return e;
+}
+
+function p2pPeer(doc, user, id) {
+  if (!user.group_id) throw new HttpError(409, 'User is not in a group');
+  const peer = doc.users.find((u) => u.id === id && u.id !== user.id && u.group_id === user.group_id);
+  if (!peer) throw new HttpError(422, 'Invalid recipient');
+  return peer;
+}
+
+function incomeMirror(e, peer) {
+  return Object.assign({}, e, { user_id: peer.id, group_id: peer.group_id, kind: 'income', peer_id: e.user_id, private: false });
 }
 
 function listExpenses(doc, user, query) {
@@ -115,14 +129,14 @@ function listExpenses(doc, user, query) {
   const to = query.to;
   const items = doc.expenses.filter(
     (e) =>
-      (group ? e.group_id === user.group_id && (!e.private || e.user_id === user.id) : e.user_id === user.id) &&
+      (group ? e.group_id === user.group_id && !(e.link_id && e.kind === 'income') && (!e.private || e.user_id === user.id) : e.user_id === user.id) &&
       (!from || e.date >= from) &&
       (!to || e.date <= to)
   );
   items.sort((a, b) => (a.date === b.date ? (a.created_at < b.created_at ? 1 : -1) : a.date < b.date ? 1 : -1));
   const names = {};
   doc.users.forEach((u) => (names[u.id] = u.name));
-  return items.map((e) => Object.assign({}, e, { user_name: names[e.user_id] || '' }));
+  return items.map((e) => Object.assign({}, e, { user_name: names[e.user_id] || '', peer_name: names[e.peer_id] || '' }));
 }
 
 function parseQuery(qs) {
@@ -140,10 +154,6 @@ function route(doc, user, method, rawPath, body) {
   const m = (verb, p) => method === verb && path === p;
 
   if (m('GET', '/me')) return { out: userOut(doc, user) };
-  if (m('PUT', '/me/categories')) {
-    user.categories = validateCategories(body);
-    return { out: userOut(doc, user), write: true };
-  }
   if (m('PUT', '/categories')) {
     doc.categories = validateCategories(body);
     return { out: userOut(doc, user), write: true };
@@ -165,21 +175,38 @@ function route(doc, user, method, rawPath, body) {
     user.group_id = group.id;
     return { out: userOut(doc, user), write: true };
   }
+  if (m('GET', '/groups/members')) {
+    if (!user.group_id) throw new HttpError(409, 'User is not in a group');
+    return { out: doc.users.filter((u) => u.group_id === user.group_id && u.id !== user.id).map((u) => ({ id: u.id, name: u.name })) };
+  }
   if (m('GET', '/expenses')) return { out: listExpenses(doc, user, query) };
   if (m('POST', '/expenses')) {
     const v = validateExpense(body);
     const e = Object.assign({ id: Utilities.getUuid(), user_id: user.id, group_id: user.group_id }, v, { created_at: new Date().toISOString() });
+    if (v.kind === 'p2p') {
+      const peer = p2pPeer(doc, user, v.peer_id);
+      e.link_id = Utilities.getUuid();
+      doc.expenses.push(Object.assign(incomeMirror(e, peer), { id: Utilities.getUuid() }));
+    }
     doc.expenses.push(e);
     return { out: e, status: 201, write: true };
   }
   const em = path.match(/^\/expenses\/([^/]+)$/);
   if (em && method === 'PUT') {
     const e = ownExpense(doc, user, em[1]);
-    Object.assign(e, validateExpense(body));
+    const v = validateExpense(body);
+    if ((e.kind === 'p2p') !== (v.kind === 'p2p')) throw new HttpError(422, 'Cannot change type');
+    Object.assign(e, v);
+    if (e.kind === 'p2p') {
+      const peer = p2pPeer(doc, user, e.peer_id);
+      const mirror = doc.expenses.find((x) => x.link_id === e.link_id && x !== e);
+      Object.assign(mirror, incomeMirror(e, peer), { id: mirror.id, created_at: mirror.created_at });
+    }
     return { out: e, write: true };
   }
   if (em && method === 'DELETE') {
-    doc.expenses.splice(doc.expenses.indexOf(ownExpense(doc, user, em[1])), 1);
+    const e = ownExpense(doc, user, em[1]);
+    doc.expenses = doc.expenses.filter((x) => x !== e && !(e.link_id && x.link_id === e.link_id));
     return { out: null, status: 204, write: true };
   }
   throw new HttpError(404, 'Not found');

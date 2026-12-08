@@ -66,33 +66,35 @@ export function mainCurrency(items: Expense[]) {
 
 export const PRESETS: Categories = {
   expense: [
-    ['Food', '🍜'],
-    ['Groceries', '🥦'],
-    ['Transport', '🚌'],
-    ['Home', '🏠'],
-    ['Bills', '🧾'],
-    ['Shopping', '🛍️'],
-    ['Health', '💊'],
-    ['Fun', '🎬'],
-    ['Travel', '✈️'],
-    ['Gifts', '🎁'],
+    ['Food', '🍜', 'Еда'],
+    ['Groceries', '🥦', 'Продукты'],
+    ['Transport', '🚌', 'Транспорт'],
+    ['Home', '🏠', 'Дом'],
+    ['Bills', '🧾', 'Счета'],
+    ['Shopping', '🛍️', 'Покупки'],
+    ['Health', '💊', 'Здоровье'],
+    ['Fun', '🎬', 'Развлечения'],
+    ['Travel', '✈️', 'Путешествия'],
+    ['Gifts', '🎁', 'Подарки'],
   ],
   income: [
-    ['Salary', '💼'],
-    ['Freelance', '🧑‍💻'],
-    ['Gift', '🎁'],
-    ['Interest', '📈'],
-    ['Refund', '↩️'],
+    ['Salary', '💼', 'Зарплата'],
+    ['Freelance', '🧑‍💻', 'Фриланс'],
+    ['Gift', '🎁', 'Подарок'],
+    ['Interest', '📈', 'Проценты'],
+    ['Refund', '↩️', 'Возврат'],
   ],
 }
-export const NONE: Categories = { expense: [], income: [] }
-export const mergeCategories = (a: Categories, b: Categories): Categories => ({
-  expense: [...a.expense, ...b.expense.filter(([n]) => !a.expense.some(([m]) => m.toLowerCase() === n.toLowerCase()))],
-  income: [...a.income, ...b.income.filter(([n]) => !a.income.some(([m]) => m.toLowerCase() === n.toLowerCase()))],
-})
 const glyphMap = (c: Categories) => Object.values(c).flat().filter(([, g]) => g).map(([n, g]) => [n.toLowerCase(), g] as const)
-let GLYPHS = new Map(glyphMap(PRESETS))
-export const setGlyphs = (c: Categories) => void (GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c)]))
+const TRANSFER = ['transfer', '💸'] as const
+let GLYPHS = new Map([...glyphMap(PRESETS), TRANSFER])
+const ruMap = (c: Categories) => Object.values(c).flat().filter(([, , r]) => r).map(([n, , r]) => [n.toLowerCase(), r!] as const)
+let RUS = new Map(ruMap(PRESETS))
+export const setGlyphs = (c: Categories) => {
+  GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c), TRANSFER])
+  RUS = new Map([...ruMap(PRESETS), ...ruMap(c)])
+}
+export const catLabel = (name: string) => (getLocale() === 'ru' ? RUS.get(name.toLowerCase()) ?? name : name)
 export const glyph = (category: string) => GLYPHS.get(category.toLowerCase()) ?? category.trim().charAt(0).toUpperCase()
 
 const HUES = [12, 200, 140, 40, 280, 330, 90, 240, 170, 60]

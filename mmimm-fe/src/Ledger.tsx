@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Expense, Me } from './api'
 import { t } from './i18n'
-import { dayLabel, glyph, hue, money, signedAmount } from './lib'
+import { catLabel, dayLabel, glyph, hue, money, signedAmount } from './lib'
 
 export function Summary({ items, currency }: { items: Expense[]; currency: string }) {
   const inflow = items.filter((x) => x.kind === 'income').reduce((s, x) => s + Number(x.amount), 0)
@@ -69,7 +69,7 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
     <div className="days">
       {[...days].map(([day, list]) => {
         const totals = new Map<string, number>()
-        for (const x of list) totals.set(x.currency, (totals.get(x.currency) ?? 0) + signedAmount(x))
+        for (const x of list) if (!(showWho && x.kind === 'p2p')) totals.set(x.currency, (totals.get(x.currency) ?? 0) + signedAmount(x))
         return (
           <section key={day} className="day">
             <h3>
@@ -78,7 +78,8 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
             </h3>
             <ul>
               {list.map((x) => {
-                const mine = x.user_id === me.id
+                const mine = x.user_id === me.id && !x.link_id
+                const xfer = x.kind === 'p2p' || !!x.link_id
                 const author = x.user_name || (mine ? me.name : '?')
                 const body = (
                   <>
@@ -92,7 +93,7 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
                     </span>
                     <span className="tx-text">
                       <span className="tx-cat">
-                        {x.category}
+                        {xfer ? t('Transfer') : catLabel(x.category)}
                         {x.private && (
                           <span className="priv-tag" title={t('Hidden from group')}>
                             <Lock />
@@ -100,16 +101,17 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
                           </span>
                         )}
                       </span>
+                      {xfer && x.peer_name && <span className="tx-note">{x.kind === 'p2p' ? t('Sent to') : t('Received from')} {x.peer_name}</span>}
                       {x.note && <span className="tx-note">{x.note}</span>}
                       {showWho && <span className="sr-only">{t('Added by')} {author}</span>}
                     </span>
-                    <span className={`tx-amt ${x.kind === 'income' ? 'in-text' : ''}`}>{money(signedAmount(x), x.currency, true)}</span>
+                    <span className={`tx-amt ${x.kind === 'income' ? 'in-text' : ''}`}>{showWho && x.kind === 'p2p' ? money(Number(x.amount), x.currency) : money(signedAmount(x), x.currency, true)}</span>
                   </>
                 )
                 return (
                   <li key={x.id}>
                     {mine ? (
-                      <button className="tx" onClick={() => onEdit(x)} aria-label={`${t('Edit')} ${x.category} ${x.amount} ${x.currency}`}>
+                      <button className="tx" onClick={() => onEdit(x)} aria-label={`${t('Edit')} ${xfer ? t('Transfer') : catLabel(x.category)} ${x.amount} ${x.currency}`}>
                         {body}
                       </button>
                     ) : (

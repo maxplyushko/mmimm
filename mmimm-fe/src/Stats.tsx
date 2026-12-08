@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Expense, Kind } from './api'
 import { otherCurrencyNote, getLocale, t } from './i18n'
 import { Category } from './Ledger'
-import { type Range, hue, money, parse } from './lib'
+import { type Range, catLabel, hue, money, parse } from './lib'
 
 const axisLabel = (key: string) =>
   key.length === 7
@@ -88,7 +88,7 @@ export default function Stats({ items, currency, range }: { items: Expense[]; cu
             {cats.map(([name, v]) => (
               <li key={name}>
                 <Category name={name} />
-                <span className="cat-name">{name}</span>
+                <span className="cat-name">{catLabel(name)}</span>
                 <span className="cat-bar" aria-hidden>
                   <span style={{ width: `${(v / cats[0][1]) * 100}%`, background: `oklch(0.68 0.13 ${hue(name)})` }} />
                 </span>

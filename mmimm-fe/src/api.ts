@@ -3,14 +3,18 @@ import { GUEST_TOKEN, guestFetch } from './guest'
 const TOKEN_KEY = 'token'
 
 export type Group = { id: string; name: string; inviteCode: string }
-export type Me = { id: string; email: string; name: string; currency: string; categories: Categories | null; globalCategories: Categories | null; group: Group | null }
+export type Me = { id: string; email: string; name: string; currency: string; globalCategories: Categories | null; group: Group | null }
 export type Kind = 'expense' | 'income'
-export type Categories = Record<Kind, [string, string][]>
+export type Member = { id: string; name: string }
+export type Categories = Record<Kind, [string, string, string?][]>
 export type Expense = {
   id: string
   user_id: string
   user_name?: string
-  kind: Kind
+  kind: Kind | 'p2p'
+  peer_id?: string
+  peer_name?: string
+  link_id?: string
   amount: string
   currency: string
   category: string
