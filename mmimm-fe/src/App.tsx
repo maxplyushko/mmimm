@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, post, put, readCache, setToken, writeCache } from './api'
 import ExpenseDialog from './ExpenseDialog'
@@ -6,6 +6,7 @@ import Ledger, { Summary } from './Ledger'
 import { PRESETS, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
 import { GUEST_ENABLED, GUEST_TOKEN } from './guest'
 import Stats from './Stats'
+import { ensureLoaded, mutate, newId, resetStore, useStore } from './store'
 import { LOCALES, type Locale, getLocale, setLocale, t } from './i18n'
 
 function useAuth() {
@@ -16,6 +17,7 @@ function useAuth() {
   }
   const logout = () => {
     setToken(null)
+    resetStore()
     setAuthed(false)
   }
   return { authed, login, logout }
@@ -193,34 +195,17 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const [scope, setScope] = useState<'me' | 'group'>(() => (me.group && localStorage.getItem(SCOPE_KEY) === 'group' ? 'group' : 'me'))
   const [defaultScope, setDefaultScope] = useState(() => localStorage.getItem(SCOPE_KEY) ?? 'me')
   const [range, setRange] = useState<Range>(() => rangeFor('month', new Date()))
-  const cacheKey = (s: string, r: Range) => `exp:${s}:${r.from}:${r.to}`
-  const [items, setItems] = useState<Expense[]>(() => readCache<Expense[]>(cacheKey(scope, range)) ?? [])
+  const store = useStore()
+  const all = store[scope]
+  const items = useMemo(() => (all ?? []).filter((x) => x.date >= range.from && x.date <= range.to), [all, range])
   const [pickOpen, setPickOpen] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const loading = all === null
+  const error = store.error
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
   const touch = useRef<{ x: number; y: number; drag: boolean } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
 
-  const load = useCallback(() => {
-    const hit = readCache<Expense[]>(cacheKey(scope, range))
-    setItems(hit ?? [])
-    setLoading(!hit)
-    const url = (s: string) => `/api/expenses?${new URLSearchParams({ scope: s, from: range.from, to: range.to })}`
-    const other = scope === 'me' ? 'group' : 'me'
-    return apiFetch<Expense[]>(url(scope))
-      .then((r) => {
-        setItems(r)
-        writeCache(cacheKey(scope, range), r)
-        setError('')
-        if (me.group && !readCache(cacheKey(other, range))) {
-          apiFetch<Expense[]>(url(other)).then((o) => writeCache(cacheKey(other, range), o)).catch(() => {})
-        }
-      })
-      .catch((e) => setError(String(e)))
-      .finally(() => setLoading(false))
-  }, [scope, range, me.group])
-  useEffect(() => void load(), [load])
+  useEffect(() => void ensureLoaded(!!me.group), [me.group])
 
   const currency = mainCurrency(items) ?? me.currency
   const shared = me.globalCategories ?? PRESETS
@@ -413,9 +398,13 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           categories={shared}
           inGroup={!!me.group}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSave={(body) => {
+            mutate(editing === 'new' ? { t: 'add', id: newId(), body } : { t: 'edit', id: editing.id, body }, me)
             setEditing(null)
-            void load()
+          }}
+          onDelete={() => {
+            if (editing !== 'new') mutate({ t: 'del', id: editing.id }, me)
+            setEditing(null)
           }}
         />
       )}
@@ -436,7 +425,7 @@ export default function App() {
     setTick((n) => n + 1)
   }
   useEffect(() => {
-    if (authed)
+    if (authed && !me)
       apiFetch<Me>('/api/me').then(setMe).catch((e) => {
         if (e instanceof ApiError && e.status === 401) logout()
       })

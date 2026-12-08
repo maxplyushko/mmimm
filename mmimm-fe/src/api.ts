@@ -21,6 +21,7 @@ export type Expense = {
   note: string
   date: string
   private?: boolean
+  created_at?: string
 }
 
 export class ApiError extends Error {
@@ -46,9 +47,7 @@ export const readCache = <T,>(k: string): T | null => {
 export const writeCache = (k: string, v: unknown) => {
   try {
     localStorage.setItem(CACHE + k, JSON.stringify(v))
-  } catch {
-    Object.keys(localStorage).filter((x) => x.startsWith(CACHE + 'exp:')).forEach((x) => localStorage.removeItem(x))
-  }
+  } catch {}
 }
 
 type Gsi = { initialize(o: unknown): void; prompt(cb: (n: { isNotDisplayed(): boolean; isSkippedMoment(): boolean; isDismissedMoment(): boolean }) => void): void }
