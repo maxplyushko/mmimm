@@ -76,8 +76,16 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const run = (path: string, data: unknown) =>
-    post<Me>(path, data).then(onChange).catch((e) => setError(e instanceof ApiError ? String(e.detail) : String(e)))
+  const [busy, setBusy] = useState('')
+  const run = (path: string, data: unknown) => {
+    setBusy(path)
+    return post<Me>(path, data).then(onChange).catch((e) => setError(e instanceof ApiError ? String(e.detail) : String(e))).finally(() => setBusy(''))
+  }
+  const busyBtn = (path: string, label: string, data: unknown) => (
+    <button aria-busy={busy === path} disabled={!!busy} onClick={() => void run(path, data)}>
+      <span className={busy === path ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{label}</span>{busy === path && <span className="spinner" aria-hidden="true" />}</span>
+    </button>
+  )
   if (me.group)
     return (
       <div className="group-card">
@@ -92,8 +100,8 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   return (
     <div className="group-form">
       <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('Group name / invite code')} />
-      <button onClick={() => run('/api/groups', { name: value })}>{t('Create')}</button>
-      <button onClick={() => run('/api/groups/join', { code: value })}>{t('Join')}</button>
+      {busyBtn('/api/groups', t('Create'), { name: value })}
+      {busyBtn('/api/groups/join', t('Join'), { code: value })}
       {error && <span className="error">{error}</span>}
     </div>
   )
@@ -103,6 +111,7 @@ function CategoryEditor({ categories, defaults, path, onChange }: { categories: 
   const [kind, setKind] = useState<Kind>('expense')
   const [draft, setDraft] = useState(categories)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const rows = draft[kind]
   const edit = (next: Categories[Kind]) => setDraft({ ...draft, [kind]: next })
   const upd = (i: number, k: 0 | 1 | 2, v: string) =>
@@ -112,13 +121,16 @@ function CategoryEditor({ categories, defaults, path, onChange }: { categories: 
       n[k] = v
       return n
     }))
-  const save = () =>
-    put<Me>(path, draft)
+  const save = () => {
+    setBusy(true)
+    return put<Me>(path, draft)
       .then((m) => {
         setError('')
         onChange(m)
       })
       .catch((e) => setError(e instanceof ApiError ? JSON.stringify(e.detail) : String(e)))
+      .finally(() => setBusy(false))
+  }
   return (
     <div className="cat-editor">
       <div className="segmented" role="radiogroup" aria-label={t('Category type')}>
@@ -139,7 +151,9 @@ function CategoryEditor({ categories, defaults, path, onChange }: { categories: 
       <div className="cat-actions">
         <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '', '']])}>{t('+ Add')}</button>
         <button type="button" className="ghost" onClick={() => setDraft(defaults)}>{t('Reset')}</button>
-        <button type="button" className="primary" disabled={draft === categories} onClick={save}>{t('Save')}</button>
+        <button type="button" className="primary" aria-busy={busy} disabled={busy || draft === categories} onClick={save}>
+          <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
+        </button>
       </div>
       {error && <span className="error">{error}</span>}
     </div>

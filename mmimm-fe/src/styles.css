@@ -33,7 +33,7 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
+html { scroll-padding: 80px 0 100px; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
 body { -webkit-user-select: none; user-select: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 body {
@@ -425,6 +425,7 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .logout:hover { background: color-mix(in oklab, var(--panel-ink) 12%, transparent); }
 .group-form { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; width: 100%; align-items: center; }
 .group-form button:disabled { opacity: 0.5; cursor: default; }
+.group-form button[aria-busy='true'] { opacity: 1; cursor: progress; }
 .group-form button { min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 500; }
 .group-form .error { grid-column: 1 / -1; }
 code { font-family: inherit; font-weight: 600; background: var(--surface); padding: 1px 6px; border-radius: 6px; }

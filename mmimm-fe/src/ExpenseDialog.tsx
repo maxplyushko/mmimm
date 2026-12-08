@@ -104,7 +104,7 @@ export default function ExpenseDialog({
   }
 
   useEffect(() => {
-    if (inGroup) apiFetch<Member[]>('/api/groups/members').then(setMembers, () => {})
+    if (inGroup) apiFetch<Member[]>('/api/groups/members').then((m) => { setMembers(m); setTo((v) => v || m[0]?.id || '') }, () => {})
   }, [inGroup])
 
   useEffect(() => {
@@ -114,13 +114,21 @@ export default function ExpenseDialog({
     if (!item) d.querySelector<HTMLInputElement>('input[type=number]')?.focus({ preventScroll: true })
     const vv = window.visualViewport
     if (!vv) return
-    const fit = () => {
+    const place = () => {
       d.style.height = `${vv.height}px`
+      d.style.top = `${vv.offsetTop}px`
     }
-    fit()
+    const fit = () => {
+      place()
+      const a = document.activeElement
+      if (a && d.contains(a)) a.scrollIntoView({ block: 'nearest' })
+    }
+    place()
     vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', place)
     return () => {
       vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', place)
     }
   }, [item])
 
@@ -234,7 +242,7 @@ export default function ExpenseDialog({
           </label>
           <label className="field">
             <span>{t('Note')}</span>
-            <input placeholder={t('Optional')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input enterKeyHint="done" placeholder={t('Optional')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         </div>
 
