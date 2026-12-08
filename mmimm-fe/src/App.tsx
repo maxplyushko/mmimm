@@ -203,7 +203,9 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const mainRef = useRef<HTMLElement>(null)
 
   const load = useCallback(() => {
-    setLoading(true)
+    const hit = readCache<Expense[]>(cacheKey(scope, range))
+    setItems(hit ?? [])
+    setLoading(!hit)
     const q = new URLSearchParams({ scope, from: range.from, to: range.to })
     return apiFetch<Expense[]>(`/api/expenses?${q}`)
       .then((r) => {
