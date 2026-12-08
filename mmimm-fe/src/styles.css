@@ -33,7 +33,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-padding: 80px 0 100px; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
+html { overscroll-behavior-y: none; scroll-padding: 80px 0 100px; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
 body { -webkit-user-select: none; user-select: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 body {
