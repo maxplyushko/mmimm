@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { type PointerEvent, useRef, useState } from 'react'
 import type { Expense, Me } from './api'
 import { t } from './i18n'
 import { catLabel, dayLabel, glyph, hue, money, signedAmount } from './lib'
 
-export function Summary({ items, currency, onAdjust }: { items: Expense[]; currency: string; onAdjust: (net: number) => void }) {
+export function Summary({ items, currency, onAdjust }: { items: Expense[]; currency: string; onAdjust: () => void }) {
   const inflow = items.filter((x) => x.kind === 'income').reduce((s, x) => s + Number(x.amount), 0)
   const outflow = items.filter((x) => x.kind !== 'income').reduce((s, x) => s + Number(x.amount), 0)
   const net = inflow - outflow
@@ -12,15 +12,18 @@ export function Summary({ items, currency, onAdjust }: { items: Expense[]; curre
   const share = inflow + outflow ? (inflow / (inflow + outflow)) * 100 : 50
   const timer = useRef(0)
   const held = useRef(false)
+  const start = useRef({ x: 0, y: 0 })
   const release = () => clearTimeout(timer.current)
-  const press = () => {
+  const press = (e: PointerEvent) => {
     held.current = false
-    timer.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(10); onAdjust(net) }, 500)
+    start.current = { x: e.clientX, y: e.clientY }
+    timer.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(10); onAdjust() }, 500)
   }
   return (
     <section className={`summary${open ? '' : ' compact'}`} aria-label={t('Period summary')}
       onClick={() => (held.current ? (held.current = false) : toggle())}
-      onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
+      onPointerDown={press} onPointerUp={release}
+      onPointerMove={(e) => Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 8 && release()} onPointerLeave={release} onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}>
       <button className="net-label" aria-expanded={open}>{t('Current balance')} {open ? '▴' : '▾'}</button>
       <p className={`net ${net <= 0 ? 'neg' : ''}`}>{(net <= 0 ? '−' : '') + money(net, currency)}</p>

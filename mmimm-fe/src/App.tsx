@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, optimistic, post, put, readCache, setToken, writeCache } from './api'
-import ExpenseDialog from './ExpenseDialog'
+import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, busy, getToken, optimistic, post, put, readCache, setToken, writeCache } from './api'
+import ExpenseDialog, { type Adjust } from './ExpenseDialog'
 import Ledger, { Summary } from './Ledger'
-import { PRESETS, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
+import { PRESETS, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange, signedAmount } from './lib'
 import { GUEST_ENABLED, GUEST_TOKEN } from './guest'
 import Stats from './Stats'
 import { LOCALES, type Locale, getLocale, setLocale, t } from './i18n'
@@ -197,7 +197,9 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
-  const [adjust, setAdjust] = useState<number | null>(null)
+  const [adjust, setAdjust] = useState<Adjust | null>(null)
+  const synced = useRef(false)
+  const primed = useRef('')
   const touch = useRef<{ x: number; y: number; drag: boolean; top: boolean; pull?: boolean; armed?: boolean } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
   const reqId = useRef(0)
@@ -205,15 +207,21 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
 
   const load = useCallback(() => {
     const id = ++reqId.current
-    const hit = readCache<Expense[]>(cacheKey(scope, range))
-    setItems(hit ?? [])
-    setLoading(!hit)
+    synced.current = false
+    const k = cacheKey(scope, range)
+    if (primed.current !== k) {
+      const hit = readCache<Expense[]>(k)
+      setItems(hit ?? [])
+      setLoading(!hit)
+    }
+    primed.current = ''
     const url = (s: string) => `/api/expenses?${new URLSearchParams({ scope: s, from: range.from, to: range.to })}`
     const other = scope === 'me' ? 'group' : 'me'
     return apiFetch<Expense[]>(url(scope))
       .then((r) => {
-        writeCache(cacheKey(scope, range), r)
         if (id !== reqId.current) return
+        writeCache(cacheKey(scope, range), r)
+        synced.current = true
         setItems(r)
         setError('')
         if (me.group && !readCache(cacheKey(other, range))) {
@@ -224,6 +232,11 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
       .finally(() => { if (id === reqId.current) setLoading(false) })
   }, [scope, range, me.group])
   useEffect(() => void load(), [load])
+  const firstTab = useRef(true)
+  useLayoutEffect(() => {
+    if (firstTab.current) return void (firstTab.current = false)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) mainRef.current?.animate({ opacity: [0, 1] }, { duration: 180, easing: 'ease-out' })
+  }, [tab])
   const loadRef = useRef(load)
   loadRef.current = load
 
@@ -251,6 +264,16 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const shared = me.globalCategories ?? PRESETS
   setGlyphs(shared)
   const inMain = items.filter((x) => x.currency === currency && !(scope === 'group' && x.kind === 'p2p'))
+  const openAdjust = () => {
+    if (!synced.current) return
+    const net = inMain.filter((x) => scope === 'me' || !x.private).reduce((s, x) => s + signedAmount(x), 0)
+    setAdjust({ net, group: scope === 'group', from: range.from, to: range.to })
+  }
+  const resetPull = () => {
+    const el = mainRef.current!
+    el.style.translate = ''
+    el.style.removeProperty('--pull')
+  }
 
   return (
     <div className="app">
@@ -332,13 +355,12 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           const el = mainRef.current
           if (s?.pull && el) {
             const p = parseFloat(el.style.translate.split(' ')[1]) || 0
-            if (p >= PULL) {
+            if (p >= PULL && !busy()) {
               void load()
               setLoading(true)
             }
             await el.animate({ translate: [`0 ${p}px`, '0 0'] }, { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }).finished
-            el.style.translate = ''
-            el.style.removeProperty('--pull')
+            resetPull()
             return
           }
           if (!s?.drag || !el) return
@@ -357,10 +379,20 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             return
           }
           await move(cur, out)
-          flushSync(() => setScope(target!))
+          primed.current = cacheKey(target!, range)
+          const hit = readCache<Expense[]>(primed.current)
+          flushSync(() => {
+            setScope(target!)
+            setItems(hit ?? [])
+            setLoading(!hit)
+          })
           el.style.translate = ''
           el.getAnimations().forEach((a) => a.cancel())
           el.animate({ translate: [`${-out}px`, '0px'] }, { ...opts, fill: 'none' })
+        }}
+        onTouchCancel={() => {
+          touch.current = null
+          resetPull()
         }}
       >
         <div className="ptr" aria-hidden="true">↻</div>
@@ -373,7 +405,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         )}
         {tab === 'list' && !(loading && !items.length) && (
           <>
-            <Summary items={inMain} currency={currency} onAdjust={setAdjust} />
+            <Summary items={inMain} currency={currency} onAdjust={openAdjust} />
             <Ledger items={items} me={me} showWho={scope === 'group'} onEdit={setEditing} />
           </>
         )}
@@ -447,7 +479,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             ['account', 'Account', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'],
           ] as const
         ).map(([id, label, d]) => (
-          <button key={id} aria-label={t(label)} title={t(label)} aria-current={tab === id ? 'page' : undefined} onClick={() => (document.startViewTransition ? document.startViewTransition(() => flushSync(() => setTab(id))) : setTab(id))}>
+          <button key={id} aria-label={t(label)} title={t(label)} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
           </button>
         ))}
@@ -469,7 +501,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         <ExpenseDialog
           key="adjust"
           item={null}
-          adjust={{ net: adjust, group: scope === 'group' }}
+          adjust={adjust}
           currency={currency}
           categories={shared}
           inGroup={!!me.group}

@@ -84,7 +84,7 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: tra
 
 .auth { position: fixed; inset: 0; display: grid; place-items: center; background: var(--paper); overflow: hidden; }
 .auth-bg { position: absolute; inset: 0; pointer-events: none; }
-.orb { position: absolute; border-radius: 50%; filter: blur(64px); }
+.orb { position: absolute; border-radius: 50%; will-change: transform; }
 .orb-1 { width: 55vmax; height: 55vmax; top: -20vmax; left: -15vmax; background: radial-gradient(circle, color-mix(in oklab, var(--in) 38%, transparent), transparent 65%); animation: orb-drift 14s ease-in-out infinite alternate; }
 .orb-2 { width: 45vmax; height: 45vmax; bottom: -15vmax; right: -12vmax; background: radial-gradient(circle, color-mix(in oklab, var(--saffron) 30%, transparent), transparent 65%); animation: orb-drift 11s ease-in-out infinite alternate-reverse; }
 .orb-3 { width: 35vmax; height: 35vmax; top: 55%; left: 58%; background: radial-gradient(circle, color-mix(in oklab, var(--out) 22%, transparent), transparent 65%); animation: orb-pulse 9s ease-in-out infinite; }
@@ -98,10 +98,8 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: tra
   gap: 14px;
   padding: 28px;
   border-radius: var(--radius-lg);
-  background: color-mix(in oklab, var(--surface) 55%, transparent);
+  background: color-mix(in oklab, var(--surface) 80%, transparent);
   border: 1px solid color-mix(in oklab, var(--ink) 10%, transparent);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
 }
 .auth-card > .muted { font-size: 0.85rem; }
 .auth-btn {
@@ -159,7 +157,6 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: tra
 
 main { position: relative; padding: 0 16px; transition: opacity 0.15s; touch-action: pan-y; }
 .ptr { position: absolute; top: -44px; left: calc(50% - 16px); width: 32px; height: 32px; line-height: 32px; text-align: center; font-size: 1.4rem; color: var(--ink-2); opacity: var(--pull, 0); rotate: calc(var(--pull, 0) * 270deg); pointer-events: none; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.22s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 main.loading { opacity: 0.55; }
 
 .summary { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
@@ -242,8 +239,7 @@ main.loading { opacity: 0.55; }
 }
 button.tx:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
 .tx.readonly { opacity: 0.85; }
-.tx.pending { opacity: 0.5; filter: grayscale(1); animation: pulse 1.2s ease-in-out infinite alternate; }
-@keyframes pulse { to { opacity: 0.3; } }
+.tx.pending { opacity: 0.5; animation: pulse 1.2s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .tx.pending { animation: none; } }
 .tx-text { display: grid; min-width: 0; }
 .tx-cat { font-weight: 600; }
@@ -343,6 +339,7 @@ button.tx:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
 .amount-field .sign { font-size: 2.4rem; font-weight: 700; color: var(--out); line-height: 1; }
 .sheet.income .amount-field .sign, .sheet.income .amount-field input:first-of-type { color: var(--in); }
 .amount-field input:first-of-type {
+  grid-column: 2;
   border: 0;
   background: none;
   font-size: 2.6rem;
@@ -438,7 +435,6 @@ code { font-family: inherit; font-weight: 600; background: var(--surface); paddi
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 .cat-editor { display: grid; gap: 8px; width: 100%; }
 .cat-row { display: grid; grid-template-columns: 3.5rem 1fr 1fr auto auto auto; gap: 8px; align-items: center; }
@@ -500,7 +496,7 @@ code { font-family: inherit; font-weight: 600; background: var(--surface); paddi
 .sk-row { height: 56px; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 
-.day li { animation: tx-in 0.25s ease-out; }
+.day li:has(> .pending) { animation: tx-in 0.25s ease-out; }
 @keyframes tx-in { from { opacity: 0; translate: 0 6px; } }
 
 /* Private toggle */
@@ -540,7 +536,7 @@ code { font-family: inherit; font-weight: 600; background: var(--surface); paddi
 
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 1.6s; }
-  .progress::before, .sk, .day li { animation: none; }
+  .progress::before, .sk, .day li:has(> .pending) { animation: none; }
   .coins i { animation-duration: 2.4s; }
 }
 
@@ -560,5 +556,5 @@ code { font-family: inherit; font-weight: 600; background: var(--surface); paddi
   box-shadow: inset 0 0 0 0.04em color-mix(in oklab, var(--saffron) 55%, var(--ink)), inset 0 -0.05em 0 rgb(0 0 0 / 0.12);
   animation: logo-coin 0.9s 0.3s cubic-bezier(0.3, 0, 0.2, 1) both;
 }
-@keyframes logo-coin { from { translate: 0 -0.8em; rotate: y 540deg; opacity: 0; } 60% { opacity: 1; } }
+@keyframes logo-coin { from { translate: 0 -0.8em; rotate: x 540deg; opacity: 0; } 60% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .logo-i b { animation: none; } }

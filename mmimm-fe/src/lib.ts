@@ -50,8 +50,12 @@ export function dayLabel(s: string) {
   return parse(s).toLocaleDateString(getLocale(), { weekday: 'long', month: 'short', day: 'numeric' })
 }
 
+const fmts = new Map<string, Intl.NumberFormat>()
 export function money(amount: number, currency: string, signed = false) {
-  const text = new Intl.NumberFormat(getLocale(), { style: 'currency', currency, maximumFractionDigits: 2 }).format(Math.abs(amount))
+  const k = `${getLocale()}|${currency}`
+  let f = fmts.get(k)
+  if (!f) fmts.set(k, (f = new Intl.NumberFormat(getLocale(), { style: 'currency', currency, maximumFractionDigits: 2 })))
+  const text = f.format(Math.abs(amount))
   if (!signed || amount === 0) return text
   return (amount > 0 ? '+' : '−') + text
 }

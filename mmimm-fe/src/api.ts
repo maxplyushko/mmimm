@@ -51,7 +51,9 @@ export async function optimistic(apply: () => (() => void) | void, request: () =
   return err
 }
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY)
+export const busy = () => inflight > 0
+
+export const getToken =() => localStorage.getItem(TOKEN_KEY)
 const CACHE = 'cache:'
 export const setToken = (t: string | null) => {
   if (t) return localStorage.setItem(TOKEN_KEY, t)

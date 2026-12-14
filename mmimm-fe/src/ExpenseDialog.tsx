@@ -4,6 +4,8 @@ import { t } from './i18n'
 import { Category, Lock, People } from './Ledger'
 import { ADJUST, catLabel, today } from './lib'
 
+export type Adjust = { net: number; group: boolean; from: string; to: string }
+
 const LIMIT = 8
 
 function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
@@ -26,7 +28,7 @@ export default function ExpenseDialog({
   onCommit,
 }: {
   item: Expense | null
-  adjust?: { net: number; group: boolean }
+  adjust?: Adjust
   currency: string
   categories: Categories
   inGroup: boolean
@@ -41,7 +43,10 @@ export default function ExpenseDialog({
   const [amount, setAmount] = useState(item?.amount ?? '')
   const [category, setCategory] = useState(item?.category ?? categories.expense[0]?.[0] ?? '')
   const [note, setNote] = useState(item?.note ?? '')
-  const [date, setDate] = useState(item?.date ?? today())
+  const [date, setDate] = useState(() => {
+    const d = item?.date ?? today()
+    return !adjust ? d : d < adjust.from ? adjust.from : d > adjust.to ? adjust.to : d
+  })
   const [cur, setCur] = useState(item?.currency ?? currency)
   const [priv, setPriv] = useState(item?.private ?? false)
   const [gb, setGb] = useState(item ? item.group_balance ?? false : !!groupScope)
@@ -251,7 +256,7 @@ export default function ExpenseDialog({
         <div className="two">
           <label className="field">
             <span>{t('Date')}</span>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            <input type="date" value={date} min={adjust?.from} max={adjust?.to} onChange={(e) => setDate(e.target.value)} required />
           </label>
           <label className="field">
             <span>{t('Note')}</span>
