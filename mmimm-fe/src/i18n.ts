@@ -83,6 +83,8 @@ const RU: Record<string, string> = {
   'Delete transaction': 'Удалить операцию',
   'Period summary': 'Итоги периода',
   'Current balance': 'Текущий баланс',
+  'Adjust balance': 'Корректировка баланса',
+  'New balance': 'Новый баланс',
   Spent: 'Потрачено',
   'No transactions in this period.': 'Нет операций за этот период.',
   'Tap + to record what you spent or earned.': 'Нажмите +, чтобы записать расход или доход.',

@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, type PointerEvent, type TouchEvent, use
 import { apiFetch, type Categories, type Expense, type Member, del, post, put } from './api'
 import { t } from './i18n'
 import { Category, Lock, People } from './Ledger'
-import { catLabel, today } from './lib'
+import { ADJUST, catLabel, today } from './lib'
 
 const LIMIT = 8
 
@@ -20,13 +20,17 @@ export default function ExpenseDialog({
   currency,
   categories,
   inGroup,
+  groupScope,
+  adjust,
   onClose,
   onCommit,
 }: {
   item: Expense | null
+  adjust?: { net: number; group: boolean }
   currency: string
   categories: Categories
   inGroup: boolean
+  groupScope?: boolean
   onClose: () => void
   onCommit: (next: Partial<Expense> | null, req: () => Promise<unknown>) => void
 }) {
@@ -40,7 +44,7 @@ export default function ExpenseDialog({
   const [date, setDate] = useState(item?.date ?? today())
   const [cur, setCur] = useState(item?.currency ?? currency)
   const [priv, setPriv] = useState(item?.private ?? false)
-  const [gb, setGb] = useState(item ? item.group_balance ?? false : true)
+  const [gb, setGb] = useState(item ? item.group_balance ?? false : !!groupScope)
   const [hint, setHint] = useState(() => (item || localStorage.getItem('hint-seen') ? 0 : 1))
   const [hintFor, setHintFor] = useState<'gb' | 'priv' | 'both'>('both')
   useEffect(() => {
@@ -144,6 +148,13 @@ export default function ExpenseDialog({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (adjust) {
+      const delta = Math.round((Number(amount) - adjust.net) * 100) / 100
+      if (!delta) return dismiss()
+      const body = { kind: delta > 0 ? 'income' as const : 'expense' as const, amount: String(Math.abs(delta)), category: ADJUST, note, date, currency, private: false, group_balance: adjust.group }
+      onCommit(body, () => post('/api/expenses', body))
+      return dismiss()
+    }
     const body = { kind, to: p2p ? to : undefined, amount, category, note, date, currency: cur || null, private: inGroup && priv, group_balance: inGroup && gb }
     onCommit(
       { ...body, currency: cur || currency, peer_id: body.to, peer_name: p2p ? members.find((m) => m.id === to)?.name : undefined },
@@ -161,27 +172,27 @@ export default function ExpenseDialog({
       <form onSubmit={submit}>
         <header className="sheet-head">
           <button type="button" className="ghost" onClick={dismiss}>{t('Cancel')}</button>
-          <h2 id="sheet-title">{item ? t('Edit transaction') : t('New transaction')}</h2>
-          <button className="primary" disabled={!amount || (p2p ? !to : !category.trim())}>{t('Save')}</button>
+          <h2 id="sheet-title">{adjust ? t('Adjust balance') : item ? t('Edit transaction') : t('New transaction')}</h2>
+          <button className="primary" disabled={!amount || (!adjust && (p2p ? !to : !category.trim()))}>{t('Save')}</button>
         </header>
 
-        <div className="segmented" role="radiogroup" aria-label={t('Type')}>
+        {!adjust && <div className="segmented" role="radiogroup" aria-label={t('Type')}>
           {(item ? (p2p ? ['p2p'] : ['expense', 'income']) : inGroup ? ['expense', 'income', 'p2p'] : ['expense', 'income']).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k as Expense['kind']); if (!item && k !== 'p2p') setCategory(categories[k as 'expense' | 'income']?.[0]?.[0] ?? '') }}>
               {k === 'expense' ? t('Expense') : k === 'income' ? t('Income') : t('Transfer')}
             </button>
           ))}
-        </div>
+        </div>}
 
         <label className="amount-field">
-          <span className="sr-only">{t('Amount')}</span>
-          <span className="sign" aria-hidden>{kind === 'income' ? '+' : '−'}</span>
+          <span className="sr-only">{adjust ? t('New balance') : t('Amount')}</span>
+          {!adjust && <span className="sign" aria-hidden>{kind === 'income' ? '+' : '−'}</span>}
           <input
-            inputMode="decimal"
+            inputMode={adjust ? undefined : 'decimal'}
             type="number"
             step="0.01"
-            min="0.01"
-            placeholder="0"
+            min={adjust ? undefined : '0.01'}
+            placeholder={adjust ? String(Math.round(adjust.net * 100) / 100) : '0'}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             required
@@ -191,12 +202,13 @@ export default function ExpenseDialog({
             aria-label={t('Currency')}
             maxLength={3}
             placeholder="CUR"
-            value={cur}
+            value={adjust ? currency : cur}
+            readOnly={!!adjust}
             onChange={(e) => setCur(e.target.value.toUpperCase())}
           />
         </label>
 
-        {inGroup && (
+        {inGroup && !adjust && (
           <div className="priv-row">
             <div className="priv-pills">
               <Toggle checked={gb} onChange={(v) => { setGb(v); setHintFor('gb'); setHint((h) => h + 1) }}><People />{t('Group balance')}</Toggle>
@@ -208,7 +220,7 @@ export default function ExpenseDialog({
           </div>
         )}
 
-        {p2p ? (
+        {adjust ? null : p2p ? (
           <label className="field">
             <span>{t('Recipient')}</span>
             <select value={to} onChange={(e) => setTo(e.target.value)} required>

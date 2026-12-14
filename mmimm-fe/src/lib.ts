@@ -87,12 +87,15 @@ export const PRESETS: Categories = {
 }
 const glyphMap = (c: Categories) => Object.values(c).flat().filter(([, g]) => g).map(([n, g]) => [n.toLowerCase(), g] as const)
 const TRANSFER = ['transfer', '💸'] as const
-let GLYPHS = new Map([...glyphMap(PRESETS), TRANSFER])
+export const ADJUST = 'Balance adjusted'
+const ADJ = ['balance adjusted', '⚖️'] as const
+let GLYPHS = new Map([...glyphMap(PRESETS), TRANSFER, ADJ])
 const ruMap = (c: Categories) => Object.values(c).flat().filter(([, , r]) => r).map(([n, , r]) => [n.toLowerCase(), r!] as const)
-let RUS = new Map(ruMap(PRESETS))
+const ADJ_RU = ['balance adjusted', 'Баланс скорректирован'] as const
+let RUS = new Map([...ruMap(PRESETS), ADJ_RU])
 export const setGlyphs = (c: Categories) => {
-  GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c), TRANSFER])
-  RUS = new Map([...ruMap(PRESETS), ...ruMap(c)])
+  GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c), TRANSFER, ADJ])
+  RUS = new Map([...ruMap(PRESETS), ...ruMap(c), ADJ_RU])
 }
 export const catLabel = (name: string) => (getLocale() === 'ru' ? RUS.get(name.toLowerCase()) ?? name : name)
 export const glyph = (category: string) => GLYPHS.get(category.toLowerCase()) ?? category.trim().charAt(0).toUpperCase()

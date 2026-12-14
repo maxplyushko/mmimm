@@ -168,6 +168,7 @@ const MODES: [RangeMode, string][] = [
 ]
 
 const SCOPE_KEY = 'mmimm.defaultScope'
+const PULL = 64
 
 function Logo() {
   return (
@@ -196,7 +197,8 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
-  const touch = useRef<{ x: number; y: number; drag: boolean } | null>(null)
+  const [adjust, setAdjust] = useState<number | null>(null)
+  const touch = useRef<{ x: number; y: number; drag: boolean; top: boolean; pull?: boolean; armed?: boolean } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
   const reqId = useRef(0)
   const next = (dx: number) => (me.group ? (dx < 0 && scope === 'me' ? 'group' : dx > 0 && scope === 'group' ? 'me' : null) : null)
@@ -301,7 +303,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         className={loading ? 'loading' : ''}
         onTouchStart={(e) => {
           const t = e.touches[0]
-          touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, drag: false } : null
+          touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, drag: false, top: window.scrollY <= 0 } : null
         }}
         onTouchMove={(e) => {
           const s = touch.current
@@ -309,6 +311,17 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           const dx = e.touches[0].clientX - s.x
           const dy = e.touches[0].clientY - s.y
           if (tab === 'account') return
+          if (s.pull || (!s.drag && s.top && dy > 10 && dy > 1.5 * Math.abs(dx))) {
+            s.pull = true
+            const p = Math.max(0, Math.min(dy / 2.5, 96))
+            mainRef.current!.style.translate = `0 ${p}px`
+            mainRef.current!.style.setProperty('--pull', String(Math.min(p / PULL, 1)))
+            if (s.armed !== p >= PULL) {
+              s.armed = p >= PULL
+              if (s.armed) navigator.vibrate?.(10)
+            }
+            return
+          }
           if (!s.drag && (Math.abs(dx) < 10 || Math.abs(dx) < 1.5 * Math.abs(dy))) return
           s.drag = true
           mainRef.current!.style.translate = `${next(dx) ? dx : dx / 4}px`
@@ -317,6 +330,17 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           const s = touch.current
           touch.current = null
           const el = mainRef.current
+          if (s?.pull && el) {
+            const p = parseFloat(el.style.translate.split(' ')[1]) || 0
+            if (p >= PULL) {
+              void load()
+              setLoading(true)
+            }
+            await el.animate({ translate: [`0 ${p}px`, '0 0'] }, { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }).finished
+            el.style.translate = ''
+            el.style.removeProperty('--pull')
+            return
+          }
           if (!s?.drag || !el) return
           const dx = e.changedTouches[0].clientX - s.x
           const target = next(dx)
@@ -339,6 +363,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           el.animate({ translate: [`${-out}px`, '0px'] }, { ...opts, fill: 'none' })
         }}
       >
+        <div className="ptr" aria-hidden="true">↻</div>
         {error && <p className="error" role="alert">{error}</p>}
         {tab !== 'account' && loading && !items.length && (
           <div className="skeleton" role="status" aria-label={t('Loading…')}>
@@ -348,7 +373,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         )}
         {tab === 'list' && !(loading && !items.length) && (
           <>
-            <Summary items={inMain} currency={currency} />
+            <Summary items={inMain} currency={currency} onAdjust={setAdjust} />
             <Ledger items={items} me={me} showWho={scope === 'group'} onEdit={setEditing} />
           </>
         )}
@@ -432,11 +457,24 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         <ExpenseDialog
           key={editing === 'new' ? 'new' : editing.id}
           item={editing === 'new' ? null : editing}
+          groupScope={scope === 'group'}
           currency={currency}
           categories={shared}
           inGroup={!!me.group}
           onClose={() => setEditing(null)}
           onCommit={(next, req) => commit(editing === 'new' ? null : editing, next, req)}
+        />
+      )}
+      {adjust !== null && (
+        <ExpenseDialog
+          key="adjust"
+          item={null}
+          adjust={{ net: adjust, group: scope === 'group' }}
+          currency={currency}
+          categories={shared}
+          inGroup={!!me.group}
+          onClose={() => setAdjust(null)}
+          onCommit={(next, req) => commit(null, next, req)}
         />
       )}
     </div>

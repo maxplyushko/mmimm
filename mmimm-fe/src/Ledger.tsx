@@ -1,17 +1,27 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Expense, Me } from './api'
 import { t } from './i18n'
 import { catLabel, dayLabel, glyph, hue, money, signedAmount } from './lib'
 
-export function Summary({ items, currency }: { items: Expense[]; currency: string }) {
+export function Summary({ items, currency, onAdjust }: { items: Expense[]; currency: string; onAdjust: (net: number) => void }) {
   const inflow = items.filter((x) => x.kind === 'income').reduce((s, x) => s + Number(x.amount), 0)
   const outflow = items.filter((x) => x.kind !== 'income').reduce((s, x) => s + Number(x.amount), 0)
   const net = inflow - outflow
   const [open, setOpen] = useState(() => localStorage.getItem('summary-open') !== '0')
   const toggle = () => { localStorage.setItem('summary-open', open ? '0' : '1'); setOpen(!open) }
   const share = inflow + outflow ? (inflow / (inflow + outflow)) * 100 : 50
+  const timer = useRef(0)
+  const held = useRef(false)
+  const release = () => clearTimeout(timer.current)
+  const press = () => {
+    held.current = false
+    timer.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(10); onAdjust(net) }, 500)
+  }
   return (
-    <section className={`summary${open ? '' : ' compact'}`} aria-label={t('Period summary')} onClick={toggle}>
+    <section className={`summary${open ? '' : ' compact'}`} aria-label={t('Period summary')}
+      onClick={() => (held.current ? (held.current = false) : toggle())}
+      onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
+      onContextMenu={(e) => e.preventDefault()}>
       <button className="net-label" aria-expanded={open}>{t('Current balance')} {open ? '▴' : '▾'}</button>
       <p className={`net ${net <= 0 ? 'neg' : ''}`}>{(net <= 0 ? '−' : '') + money(net, currency)}</p>
       <div className="split" aria-hidden style={{ ['--share' as string]: `${share}%` }}>

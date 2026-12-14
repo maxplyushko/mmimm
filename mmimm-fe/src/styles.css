@@ -157,11 +157,12 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: tra
 .custom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 8px; }
 .custom label { font-size: 0.8rem; color: var(--ink-2); display: grid; gap: 2px; }
 
-main { padding: 0 16px; transition: opacity 0.15s; touch-action: pan-y; }
+main { position: relative; padding: 0 16px; transition: opacity 0.15s; touch-action: pan-y; }
+.ptr { position: absolute; top: -44px; left: calc(50% - 16px); width: 32px; height: 32px; line-height: 32px; text-align: center; font-size: 1.4rem; color: var(--ink-2); opacity: var(--pull, 0); rotate: calc(var(--pull, 0) * 270deg); pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.22s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 main.loading { opacity: 0.55; }
 
-.summary { cursor: pointer;
+.summary { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   margin: 6px 0 22px;
   padding: 20px 20px 18px;
   border-radius: var(--radius-lg);

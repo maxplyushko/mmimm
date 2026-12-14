@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Expense, Kind } from './api'
 import { otherCurrencyNote, getLocale, t } from './i18n'
 import { Category } from './Ledger'
-import { type Range, catLabel, hue, money, parse } from './lib'
+import { ADJUST, type Range, catLabel, hue, money, parse } from './lib'
 
 const axisLabel = (key: string) =>
   key.length === 7
@@ -11,7 +11,7 @@ const axisLabel = (key: string) =>
 
 export default function Stats({ items, currency, range }: { items: Expense[]; currency: string; range: Range }) {
   const [kind, setKind] = useState<Kind>('expense')
-  const pool = items.filter((x) => x.currency === currency && (x.kind ?? 'expense') === kind)
+  const pool = items.filter((x) => x.currency === currency && (x.kind ?? 'expense') === kind && x.category !== ADJUST)
   const skipped = items.filter((x) => x.currency !== currency).length
   const total = pool.reduce((s, x) => s + Number(x.amount), 0)
 
