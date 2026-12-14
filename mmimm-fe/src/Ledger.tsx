@@ -83,7 +83,11 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
       </div>
     )
   const days = new Map<string, Expense[]>()
-  for (const x of items) days.set(x.date, [...(days.get(x.date) ?? []), x])
+  for (const x of items) {
+    const list = days.get(x.date)
+    if (list) list.push(x)
+    else days.set(x.date, [x])
+  }
   return (
     <div className="days">
       {[...days].map(([day, list]) => {

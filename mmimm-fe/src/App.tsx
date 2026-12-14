@@ -195,6 +195,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const [items, setItems] = useState<Expense[]>(() => readCache<Expense[]>(cacheKey(scope, range)) ?? [])
   const [pickOpen, setPickOpen] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [cap, setCap] = useState(Infinity)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
   const [adjust, setAdjust] = useState<Adjust | null>(null)
@@ -202,6 +203,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const primed = useRef('')
   const touch = useRef<{ x: number; y: number; drag: boolean; top: boolean; pull?: boolean; armed?: boolean } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
+  const ptrRef = useRef<HTMLDivElement>(null)
   const reqId = useRef(0)
   const next = (dx: number) => (me.group ? (dx < 0 && scope === 'me' ? 'group' : dx > 0 && scope === 'group' ? 'me' : null) : null)
 
@@ -272,7 +274,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const resetPull = () => {
     const el = mainRef.current!
     el.style.translate = ''
-    el.style.removeProperty('--pull')
+    ptrRef.current?.style.removeProperty('--pull')
   }
 
   return (
@@ -297,7 +299,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
               <button className="range-label" aria-live="polite" aria-expanded={pickOpen} onClick={() => setPickOpen(!pickOpen)}>{rangeLabel(range)}</button>
               <button className="icon" aria-label={t('Next period')} onClick={() => setRange(shiftRange(range, 1))}>›</button>
             </div>
-            <div className={`fold${pickOpen ? '' : ' shut'}`} inert={!pickOpen}><div className="modes" role="radiogroup" aria-label={t('Period length')}>
+            <div className={`picker${pickOpen ? ' on' : ''}`} inert={!pickOpen}><div className="modes" role="radiogroup" aria-label={t('Period length')}>
               {MODES.map(([m, label]) => (
                 <button
                   key={m}
@@ -309,13 +311,13 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
                   {t(label)}
                 </button>
               ))}
-            </div></div>
-            <div className={`fold${pickOpen && range.mode === 'custom' ? '' : ' shut'}`} inert={!(pickOpen && range.mode === 'custom')}>
+            </div>
+            <div className={`fold${range.mode === 'custom' ? '' : ' shut'}`} inert={range.mode !== 'custom'}>
               <div className="custom">
                 <label>{t('From')} <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
                 <label>{t('To')} <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
               </div>
-            </div>
+            </div></div>
           </>
         )}
         <div className={loading ? 'progress on' : 'progress'} aria-hidden="true" />
@@ -338,7 +340,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             s.pull = true
             const p = Math.max(0, Math.min(dy / 2.5, 96))
             mainRef.current!.style.translate = `0 ${p}px`
-            mainRef.current!.style.setProperty('--pull', String(Math.min(p / PULL, 1)))
+            ptrRef.current!.style.setProperty('--pull', String(Math.min(p / PULL, 1)))
             if (s.armed !== p >= PULL) {
               s.armed = p >= PULL
               if (s.armed) navigator.vibrate?.(10)
@@ -385,17 +387,19 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             setScope(target!)
             setItems(hit ?? [])
             setLoading(!hit)
+            setCap(30)
           })
           el.style.translate = ''
           el.getAnimations().forEach((a) => a.cancel())
-          el.animate({ translate: [`${-out}px`, '0px'] }, { ...opts, fill: 'none' })
+          const full = () => setCap(Infinity)
+          el.animate({ translate: [`${-out}px`, '0px'] }, { ...opts, fill: 'none' }).ready.then(full, full)
         }}
         onTouchCancel={() => {
           touch.current = null
           resetPull()
         }}
       >
-        <div className="ptr" aria-hidden="true">↻</div>
+        <div ref={ptrRef} className="ptr" aria-hidden="true">↻</div>
         {error && <p className="error" role="alert">{error}</p>}
         {tab !== 'account' && loading && !items.length && (
           <div className="skeleton" role="status" aria-label={t('Loading…')}>
@@ -406,7 +410,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         {tab === 'list' && !(loading && !items.length) && (
           <>
             <Summary items={inMain} currency={currency} onAdjust={openAdjust} />
-            <Ledger items={items} me={me} showWho={scope === 'group'} onEdit={setEditing} />
+            <Ledger items={items.slice(0, cap)} me={me} showWho={scope === 'group'} onEdit={setEditing} />
           </>
         )}
         {tab === 'stats' && !(loading && !items.length) && <Stats items={items} currency={currency} range={range} />}
