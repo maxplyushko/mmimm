@@ -13,8 +13,40 @@ function emailAllowed(email) {
   return list.includes('*') || list.includes(email.toLowerCase());
 }
 
+const SESSION_PREFIX = 's1.';
+const SESSION_TTL = 30 * 86400;
+
+function sessionSecret() {
+  const props = PropertiesService.getScriptProperties();
+  let k = props.getProperty('SESSION_SECRET');
+  if (!k) {
+    k = Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty('SESSION_SECRET', k);
+  }
+  return k;
+}
+
+function sign(payload) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, sessionSecret()));
+}
+
+function issueSession(info) {
+  const payload = Utilities.base64EncodeWebSafe(JSON.stringify({ sub: info.sub, email: info.email, name: info.name, exp: Math.floor(Date.now() / 1000) + SESSION_TTL }));
+  return SESSION_PREFIX + payload + '.' + sign(payload);
+}
+
+function verifySession(token) {
+  const [payload, sig] = token.slice(SESSION_PREFIX.length).split('.');
+  if (!payload || !sig || sign(payload) !== sig) throw new HttpError(401, 'Invalid token');
+  const p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(payload)).getDataAsString());
+  if (p.exp < Math.floor(Date.now() / 1000)) throw new HttpError(401, 'Expired token');
+  if (!emailAllowed(p.email || '')) throw new HttpError(403, 'Email not allowed');
+  return { sub: p.sub, email: p.email, name: p.name };
+}
+
 function verifyToken(idToken) {
   if (!idToken) throw new HttpError(401, 'Missing token');
+  if (idToken.indexOf(SESSION_PREFIX) === 0) return verifySession(idToken);
   const cache = CacheService.getScriptCache();
   const key = 't' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
   const hit = cache.get(key);
@@ -222,7 +254,9 @@ function handle(req) {
     const user = upsertUser(doc, info);
     const r = route(doc, user, String(req.method || 'GET').toUpperCase(), String(req.path || ''), req.body);
     if (r.write || !known) saveDoc(doc);
-    return { status: r.status || 200, data: r.out };
+    const out = { status: r.status || 200, data: r.out };
+    if (String(req.idToken).indexOf(SESSION_PREFIX) !== 0) out.session = issueSession(info);
+    return out;
   } finally {
     lock.releaseLock();
   }

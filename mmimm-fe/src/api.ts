@@ -91,8 +91,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, retried 
       body: init.body ? JSON.parse(init.body as string) : undefined,
     }),
   })
-  const out = (await res.json().catch(() => null)) as { status: number; data?: T; detail?: unknown } | null
+  const out = (await res.json().catch(() => null)) as { status: number; data?: T; detail?: unknown; session?: string } | null
   if (!out) throw new ApiError(res.status, null)
+  if (out.session) setToken(out.session)
   if (out.status === 401 && !retried) {
     try {
       await refreshToken()
