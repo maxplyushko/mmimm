@@ -21,12 +21,34 @@ export type Expense = {
   note: string
   date: string
   private?: boolean
+  group_balance?: boolean
+  pending?: boolean
 }
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: unknown) {
     super(typeof detail === 'string' ? detail : `HTTP ${status}`)
   }
+}
+
+export function errorText(e: unknown) {
+  if (!(e instanceof ApiError)) return String(e)
+  if (Array.isArray(e.detail)) return e.detail.map((d: { loc?: string[]; msg: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join('; ')
+  return String(e.detail ?? e.message)
+}
+
+let inflight = 0
+
+/** Applies a UI change at once and runs the request in background; on failure calls the undo returned by apply. Resolves to error text or ''. `idle` runs once no optimistic request is in flight. */
+export async function optimistic(apply: () => (() => void) | void, request: () => Promise<unknown>, idle?: () => unknown): Promise<string> {
+  const undo = apply()
+  inflight++
+  const err = await request().then(() => '', (e) => {
+    undo?.()
+    return errorText(e)
+  })
+  if (!--inflight) await idle?.()
+  return err
 }
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY)

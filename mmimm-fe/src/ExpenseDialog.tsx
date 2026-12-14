@@ -1,16 +1,19 @@
-import { type FormEvent, type PointerEvent, type TouchEvent, useEffect, useRef, useState } from 'react'
-import { ApiError, apiFetch, type Categories, type Expense, type Member, del, post, put } from './api'
+import { type FormEvent, type ReactNode, type PointerEvent, type TouchEvent, useEffect, useRef, useState } from 'react'
+import { apiFetch, type Categories, type Expense, type Member, del, post, put } from './api'
 import { t } from './i18n'
-import { Category, Lock } from './Ledger'
+import { Category, Lock, People } from './Ledger'
 import { catLabel, today } from './lib'
 
-function errorText(e: unknown) {
-  if (!(e instanceof ApiError)) return String(e)
-  if (Array.isArray(e.detail)) return e.detail.map((d: { loc?: string[]; msg: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join('; ')
-  return String(e.detail ?? e.message)
-}
-
 const LIMIT = 8
+
+function Toggle({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+  return (
+    <label className={checked ? 'priv on' : 'priv'}>
+      <input type="checkbox" role="switch" aria-describedby="priv-help" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {children}
+    </label>
+  )
+}
 
 export default function ExpenseDialog({
   item,
@@ -18,14 +21,14 @@ export default function ExpenseDialog({
   categories,
   inGroup,
   onClose,
-  onSaved,
+  onCommit,
 }: {
   item: Expense | null
   currency: string
   categories: Categories
   inGroup: boolean
   onClose: () => void
-  onSaved: () => void
+  onCommit: (next: Partial<Expense> | null, req: () => Promise<unknown>) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [kind, setKind] = useState<Expense['kind']>(item?.kind ?? 'expense')
@@ -37,10 +40,17 @@ export default function ExpenseDialog({
   const [date, setDate] = useState(item?.date ?? today())
   const [cur, setCur] = useState(item?.currency ?? currency)
   const [priv, setPriv] = useState(item?.private ?? false)
+  const [gb, setGb] = useState(item ? item.group_balance ?? false : true)
+  const [hint, setHint] = useState(() => (item || localStorage.getItem('hint-seen') ? 0 : 1))
+  const [hintFor, setHintFor] = useState<'gb' | 'priv' | 'both'>('both')
+  useEffect(() => {
+    if (!hint) return
+    localStorage.setItem('hint-seen', '1')
+    const id = setTimeout(() => setHint(0), 1200)
+    return () => clearTimeout(id)
+  }, [hint])
   const [expanded, setExpanded] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [error, setError] = useState('')
   const dragY = useRef<number | null>(null)
   const downOnBackdrop = useRef(false)
 
@@ -132,22 +142,14 @@ export default function ExpenseDialog({
     }
   }, [item])
 
-  const run = async (action: () => Promise<unknown>) => {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-      onSaved()
-    } catch (e) {
-      setError(errorText(e))
-      setBusy(false)
-    }
-  }
-
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const body = { kind, to: p2p ? to : undefined, amount, category, note, date, currency: cur || null, private: inGroup && priv }
-    void run(() => (item ? put(`/api/expenses/${item.id}`, body) : post('/api/expenses', body)))
+    const body = { kind, to: p2p ? to : undefined, amount, category, note, date, currency: cur || null, private: inGroup && priv, group_balance: inGroup && gb }
+    onCommit(
+      { ...body, currency: cur || currency, peer_id: body.to, peer_name: p2p ? members.find((m) => m.id === to)?.name : undefined },
+      () => (item ? put(`/api/expenses/${item.id}`, body) : post('/api/expenses', body)),
+    )
+    dismiss()
   }
 
   return (
@@ -160,9 +162,7 @@ export default function ExpenseDialog({
         <header className="sheet-head">
           <button type="button" className="ghost" onClick={dismiss}>{t('Cancel')}</button>
           <h2 id="sheet-title">{item ? t('Edit transaction') : t('New transaction')}</h2>
-          <button className="primary" aria-busy={busy} disabled={busy || !amount || (p2p ? !to : !category.trim())}>
-            <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
-          </button>
+          <button className="primary" disabled={!amount || (p2p ? !to : !category.trim())}>{t('Save')}</button>
         </header>
 
         <div className="segmented" role="radiogroup" aria-label={t('Type')}>
@@ -198,12 +198,13 @@ export default function ExpenseDialog({
 
         {inGroup && (
           <div className="priv-row">
-            <label className={priv ? 'priv on' : 'priv'}>
-              <input type="checkbox" role="switch" aria-describedby="priv-help" checked={priv} onChange={(e) => setPriv(e.target.checked)} />
-              <Lock />
-              {t('Only me')}
-            </label>
-            <span id="priv-help" className="muted">{priv ? t('Hidden from group') : t('Visible to group')}</span>
+            <div className="priv-pills">
+              <Toggle checked={gb} onChange={(v) => { setGb(v); setHintFor('gb'); setHint((h) => h + 1) }}><People />{t('Group balance')}</Toggle>
+              <Toggle checked={priv} onChange={(v) => { setPriv(v); setHintFor('priv'); setHint((h) => h + 1) }}><Lock />{t('Only me')}</Toggle>
+            </div>
+            <span id="priv-help" className={hint ? 'muted hint' : 'muted hint gone'}>
+              {[hintFor !== 'priv' && (gb ? t('Counted in group balance') : t('Counted in own balance')), hintFor !== 'gb' && (priv ? t('Hidden from group') : t('Visible to group'))].filter(Boolean).join(' · ')}
+            </span>
           </div>
         )}
 
@@ -246,17 +247,13 @@ export default function ExpenseDialog({
           </label>
         </div>
 
-        {error && <p className="error" role="alert">{error}</p>}
-
         {item && (
           <div className="danger-zone">
             {confirmDelete ? (
               <>
                 <span>{t('Delete this transaction?')}</span>
                 <button type="button" className="ghost" onClick={() => setConfirmDelete(false)}>{t('Keep')}</button>
-                <button type="button" className="destructive" aria-busy={busy} disabled={busy} onClick={() => void run(() => del(`/api/expenses/${item.id}`))}>
-                  <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Delete')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
-                </button>
+                <button type="button" className="destructive" onClick={() => { onCommit(null, () => del(`/api/expenses/${item.id}`)); dismiss() }}>{t('Delete')}</button>
               </>
             ) : (
               <button type="button" className="ghost destructive-text" onClick={() => setConfirmDelete(true)}>{t('Delete transaction')}</button>

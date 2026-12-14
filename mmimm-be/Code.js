@@ -108,7 +108,7 @@ function validateExpense(b) {
   if (note.length > 500) throw new HttpError(422, 'Note too long');
   const date = b.date == null || b.date === '' ? new Date().toISOString().slice(0, 10) : b.date;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) throw new HttpError(422, 'Invalid date');
-  return { amount: String(Number(amount)), currency: currency.toUpperCase(), category, note, date, kind, peer_id: to || undefined, private: !!b.private };
+  return { amount: String(Number(amount)), currency: currency.toUpperCase(), category, note, date, kind, peer_id: to || undefined, private: !!b.private, group_balance: !!b.group_balance };
 }
 
 function upsertUser(doc, info) {
@@ -150,7 +150,7 @@ function p2pPeer(doc, user, id) {
 }
 
 function incomeMirror(e, peer) {
-  return Object.assign({}, e, { user_id: peer.id, group_id: peer.group_id, kind: 'income', peer_id: e.user_id, private: false });
+  return Object.assign({}, e, { user_id: peer.id, group_id: peer.group_id, kind: 'income', peer_id: e.user_id, private: false, group_balance: false });
 }
 
 function listExpenses(doc, user, query) {
@@ -161,7 +161,7 @@ function listExpenses(doc, user, query) {
   const to = query.to;
   const items = doc.expenses.filter(
     (e) =>
-      (group ? e.group_id === user.group_id && !(e.link_id && e.kind === 'income') && (!e.private || e.user_id === user.id) : e.user_id === user.id) &&
+      (group ? e.group_id === user.group_id && !(e.link_id && e.kind === 'income') && (!e.private || e.user_id === user.id) : e.user_id === user.id && !e.group_balance) &&
       (!from || e.date >= from) &&
       (!to || e.date <= to)
   );

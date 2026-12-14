@@ -43,6 +43,16 @@ export function Lock() {
   )
 }
 
+export function People() {
+  return (
+    <svg className="lock" viewBox="0 0 16 16" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="6" cy="5.5" r="2.5" />
+      <path d="M1.5 14a4.5 4.5 0 0 1 9 0" />
+      <path d="M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 10a4.5 4.5 0 0 1 2.5 4" />
+    </svg>
+  )
+}
+
 export function Category({ name }: { name: string }) {
   return (
     <span className="cat-icon" aria-hidden style={{ ['--h' as string]: hue(name) }}>
@@ -74,7 +84,7 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
             </h3>
             <ul>
               {list.map((x) => {
-                const mine = x.user_id === me.id && !x.link_id
+                const mine = x.user_id === me.id && !x.link_id && !x.pending
                 const xfer = x.kind === 'p2p' || !!x.link_id
                 const author = x.user_name || (mine ? me.name : '?')
                 const body = (
@@ -111,7 +121,9 @@ export default function Ledger({ items, me, showWho, onEdit }: { items: Expense[
                         {body}
                       </button>
                     ) : (
-                      <div className="tx readonly" title={t('Added by a group member')}>{body}</div>
+                      x.pending
+                        ? <div className="tx pending" aria-busy="true" title={t('Saving…')}>{body}</div>
+                        : <div className="tx readonly" title={t('Added by a group member')}>{body}</div>
                     )}
                   </li>
                 )

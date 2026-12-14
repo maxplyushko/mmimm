@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, post, put, readCache, setToken, writeCache } from './api'
+import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, getToken, optimistic, post, put, readCache, setToken, writeCache } from './api'
 import ExpenseDialog from './ExpenseDialog'
 import Ledger, { Summary } from './Ledger'
 import { PRESETS, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange } from './lib'
@@ -107,11 +107,10 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   )
 }
 
-function CategoryEditor({ categories, path, onChange }: { categories: Categories; path: string; onChange: (m: Me) => void }) {
+function CategoryEditor({ categories, onSave }: { categories: Categories; onSave: (c: Categories) => Promise<string> }) {
   const [kind, setKind] = useState<Kind>('expense')
   const [draft, setDraft] = useState(categories)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
   const rows = draft[kind]
   const edit = (next: Categories[Kind]) => setDraft({ ...draft, [kind]: next })
   const upd = (i: number, k: 0 | 1 | 2, v: string) =>
@@ -121,15 +120,14 @@ function CategoryEditor({ categories, path, onChange }: { categories: Categories
       n[k] = v
       return n
     }))
+  const move = (i: number, d: number) => {
+    const next = [...rows]
+    ;[next[i], next[i + d]] = [next[i + d], next[i]]
+    edit(next)
+  }
   const save = () => {
-    setBusy(true)
-    return put<Me>(path, draft)
-      .then((m) => {
-        setError('')
-        onChange(m)
-      })
-      .catch((e) => setError(e instanceof ApiError ? JSON.stringify(e.detail) : String(e)))
-      .finally(() => setBusy(false))
+    setError('')
+    void onSave(draft).then(setError)
   }
   return (
     <div className="cat-editor">
@@ -145,14 +143,14 @@ function CategoryEditor({ categories, path, onChange }: { categories: Categories
           <input className="cat-glyph" aria-label={t('Icon')} placeholder="🙂" maxLength={16} value={icon} onChange={(e) => upd(i, 1, e.target.value)} />
           <input aria-label={t('Category name')} placeholder={t('Name')} maxLength={64} value={name} onChange={(e) => upd(i, 0, e.target.value)} />
           <input aria-label={t('Russian name')} placeholder={t('Russian name')} maxLength={64} value={rows[i][2] ?? ''} onChange={(e) => upd(i, 2, e.target.value)} />
+          <button type="button" className="ghost" aria-label={`${t('Move up')} ${name}`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+          <button type="button" className="ghost" aria-label={`${t('Move down')} ${name}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</button>
           <button type="button" className="ghost destructive-text" aria-label={`${t('Remove')} ${name}`} onClick={() => edit(rows.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
       <div className="cat-actions">
         <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '', '']])}>{t('+ Add')}</button>
-        <button type="button" className="primary" aria-busy={busy} disabled={busy || draft === categories} onClick={save}>
-          <span className={busy ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{t('Save')}</span>{busy && <span className="spinner" aria-hidden="true" />}</span>
-        </button>
+        <button type="button" className="primary" disabled={draft === categories} onClick={save}>{t('Save')}</button>
       </div>
       {error && <span className="error">{error}</span>}
     </div>
@@ -224,6 +222,28 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
       .finally(() => { if (id === reqId.current) setLoading(false) })
   }, [scope, range, me.group])
   useEffect(() => void load(), [load])
+  const loadRef = useRef(load)
+  loadRef.current = load
+
+  const commit = (prev: Expense | null, next: Partial<Expense> | null, req: () => Promise<unknown>) => {
+    const x = next && ({ ...prev, ...next, id: prev?.id ?? `tmp:${Date.now()}`, user_id: me.id, user_name: me.name, pending: true } as Expense)
+    const show = !!x && x.date >= range.from && x.date <= range.to && (scope === 'group' || !x.group_balance)
+    const list = prev ? items.flatMap((i) => (i.id !== prev.id ? [i] : show ? [x!] : [])) : show ? [x!, ...items] : items
+    const opt = list.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1))
+    const key = cacheKey(scope, range)
+    void optimistic(() => {
+      setItems(opt)
+      writeCache(key, opt)
+    }, req, () => loadRef.current()).then((e) => e && setError(e))
+  }
+
+  const saveCats = (c: Categories) => {
+    const prev = me
+    return optimistic(() => {
+      setMe({ ...me, globalCategories: c })
+      return () => setMe(prev)
+    }, () => put('/api/categories', c))
+  }
 
   const currency = mainCurrency(items) ?? me.currency
   const shared = me.globalCategories ?? PRESETS
@@ -380,7 +400,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
               <div className="card flush">
                 <details>
                   <summary><span>{t('Shared categories (everyone)')}</span><span className="muted">{catCount(shared)}</span></summary>
-                  <CategoryEditor categories={shared} path="/api/categories" onChange={setMe} />
+                  <CategoryEditor categories={shared} onSave={saveCats} />
                 </details>
               </div>
             </section>
@@ -416,10 +436,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           categories={shared}
           inGroup={!!me.group}
           onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null)
-            void load()
-          }}
+          onCommit={(next, req) => commit(editing === 'new' ? null : editing, next, req)}
         />
       )}
     </div>
