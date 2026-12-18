@@ -57,6 +57,7 @@ const RU: Record<string, string> = {
   Copy: 'Копировать',
   Copied: 'Скопировано',
   'Log out': 'Выйти',
+  'Display name': 'Отображаемое имя',
   Language: 'Язык',
   Report: 'Отчёт',
   Transactions: 'Операции',

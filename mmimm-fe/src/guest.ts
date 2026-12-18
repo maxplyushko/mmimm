@@ -18,6 +18,11 @@ export function guestFetch(method: string, path: string, body: any): { status: n
   const url = new URL(path, 'http://x')
   const p = url.pathname
   if (method === 'GET' && p === '/me') return { status: 200, data: db.me }
+  if (method === 'PUT' && p === '/me') {
+    db.me.name = String(body?.name ?? '').trim() || 'Guest'
+    save()
+    return { status: 200, data: db.me }
+  }
   if (method === 'PUT' && p === '/categories') {
     db.me.globalCategories = body as Categories
     save()

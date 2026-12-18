@@ -107,6 +107,23 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   )
 }
 
+function NameField({ name, onSave }: { name: string; onSave: (n: string) => Promise<unknown> }) {
+  const [v, setV] = useState(name)
+  const [err, setErr] = useState('')
+  const save = () => {
+    const n = v.trim()
+    if (n === name) return
+    void onSave(n).then((e) => typeof e === 'string' && setErr(e))
+  }
+  return (
+    <label className="field">
+      <span className="field-label">{t('Display name')}</span>
+      <input value={v} maxLength={64} onChange={(e) => { setV(e.target.value); setErr('') }} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      {err && <span role="alert">{err}</span>}
+    </label>
+  )
+}
+
 function CategoryEditor({ categories, onSave }: { categories: Categories; onSave: (c: Categories) => Promise<string> }) {
   const [kind, setKind] = useState<Kind>('expense')
   const [draft, setDraft] = useState(categories)
@@ -260,6 +277,14 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
       setMe({ ...me, globalCategories: c })
       return () => setMe(prev)
     }, () => put('/api/categories', c))
+  }
+
+  const saveName = (name: string) => {
+    const prev = me
+    return optimistic(() => {
+      setMe({ ...me, name: name || me.name })
+      return () => setMe(prev)
+    }, () => put<Me>('/api/me', { name }).then((m) => { setMe(m); return m }))
   }
 
   const currency = mainCurrency(items) ?? me.currency
@@ -427,6 +452,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             <section className="set">
               <h3>{t('Preferences')}</h3>
               <div className="card">
+                <NameField name={me.name} onSave={saveName} />
                 <div className="field">
                   <span className="field-label" id="lbl-lang">{t('Language')}</span>
                   <div className="segmented" role="radiogroup" aria-labelledby="lbl-lang">

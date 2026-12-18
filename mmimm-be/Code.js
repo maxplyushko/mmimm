@@ -123,12 +123,16 @@ function upsertUser(doc, info) {
   return user;
 }
 
+function displayName(u) {
+  return u.custom_name || u.name;
+}
+
 function userOut(doc, user) {
   const group = user.group_id ? doc.groups.find((g) => g.id === user.group_id) : null;
   return {
     id: user.id,
     email: user.email,
-    name: user.name,
+    name: displayName(user),
     currency: (prop('DEFAULT_CURRENCY') || 'USD').toUpperCase(),
     globalCategories: doc.categories,
     group: group ? { id: group.id, name: group.name, inviteCode: group.invite_code } : null,
@@ -167,7 +171,7 @@ function listExpenses(doc, user, query) {
   );
   items.sort((a, b) => (a.date === b.date ? (a.created_at < b.created_at ? 1 : -1) : a.date < b.date ? 1 : -1));
   const names = {};
-  doc.users.forEach((u) => (names[u.id] = u.name));
+  doc.users.forEach((u) => (names[u.id] = displayName(u)));
   return items.map((e) => Object.assign({}, e, { user_name: names[e.user_id] || '', peer_name: names[e.peer_id] || '' }));
 }
 
@@ -186,6 +190,12 @@ function route(doc, user, method, rawPath, body) {
   const m = (verb, p) => method === verb && path === p;
 
   if (m('GET', '/me')) return { out: userOut(doc, user) };
+  if (m('PUT', '/me')) {
+    const name = String((body && body.name) || '').trim();
+    if (name.length > 64) throw new HttpError(422, 'Name too long');
+    user.custom_name = name;
+    return { out: userOut(doc, user), write: true };
+  }
   if (m('PUT', '/categories')) {
     doc.categories = validateCategories(body);
     return { out: userOut(doc, user), write: true };
@@ -209,7 +219,7 @@ function route(doc, user, method, rawPath, body) {
   }
   if (m('GET', '/groups/members')) {
     if (!user.group_id) throw new HttpError(409, 'User is not in a group');
-    return { out: doc.users.filter((u) => u.group_id === user.group_id && u.id !== user.id).map((u) => ({ id: u.id, name: u.name })) };
+    return { out: doc.users.filter((u) => u.group_id === user.group_id && u.id !== user.id).map((u) => ({ id: u.id, name: displayName(u) })) };
   }
   if (m('GET', '/expenses')) return { out: listExpenses(doc, user, query) };
   if (m('POST', '/expenses')) {
