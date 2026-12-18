@@ -1,4 +1,5 @@
 import { GUEST_TOKEN, guestFetch } from './guest'
+import type { Locale } from './i18n'
 
 const TOKEN_KEY = 'token'
 
@@ -6,7 +7,8 @@ export type Group = { id: string; name: string; inviteCode: string }
 export type Me = { id: string; email: string; name: string; currency: string; globalCategories: Categories | null; group: Group | null }
 export type Kind = 'expense' | 'income'
 export type Member = { id: string; name: string }
-export type Categories = Record<Kind, [string, string, string?][]>
+export type Translations = Partial<Record<Locale, string>>
+export type Categories = Record<Kind, [string, string, (string | Translations)?][]>
 export type Expense = {
   id: string
   user_id: string

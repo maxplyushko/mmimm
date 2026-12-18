@@ -73,6 +73,20 @@ function saveDoc(doc) {
   DriveApp.getFileById(prop('DATA_FILE_ID')).setContent(JSON.stringify(doc, null, 1));
 }
 
+const LOCALES = ['en', 'ru'];
+
+function validateTranslations(raw) {
+  const src = typeof raw === 'string' ? { ru: raw } : raw ?? {};
+  if (typeof src !== 'object' || Array.isArray(src)) throw new HttpError(422, 'Invalid categories');
+  const tr = {};
+  for (const l of LOCALES) {
+    const v = src[l] ?? '';
+    if (typeof v !== 'string' || v.trim().length > 64) throw new HttpError(422, 'Invalid categories');
+    if (v.trim()) tr[l] = v.trim();
+  }
+  return tr;
+}
+
 function validateCategories(body) {
   const out = {};
   for (const k of ['expense', 'income']) {
@@ -80,12 +94,12 @@ function validateCategories(body) {
     if (!Array.isArray(list) || list.length > 50) throw new HttpError(422, 'Invalid categories');
     out[k] = list
       .map((p) => {
-        if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof (p[1] ?? '') !== 'string' || typeof (p[2] ?? '') !== 'string') throw new HttpError(422, 'Invalid categories');
+        if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof (p[1] ?? '') !== 'string') throw new HttpError(422, 'Invalid categories');
         const name = p[0].trim();
         const icon = (p[1] ?? '').trim();
-        const ru = (p[2] ?? '').trim();
-        if (name.length > 64 || icon.length > 16 || ru.length > 64) throw new HttpError(422, 'Invalid categories');
-        return ru ? [name, icon, ru] : [name, icon];
+        if (name.length > 64 || icon.length > 16) throw new HttpError(422, 'Invalid categories');
+        const tr = validateTranslations(p[2]);
+        return Object.keys(tr).length ? [name, icon, tr] : [name, icon];
       })
       .filter((p) => p[0]);
   }

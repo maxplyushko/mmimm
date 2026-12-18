@@ -1,4 +1,4 @@
-import type { Categories, Expense } from './api'
+import type { Categories, Expense, Translations } from './api'
 import { getLocale, t } from './i18n'
 
 export type RangeMode = 'month' | 'week' | 'year' | 'custom'
@@ -94,14 +94,15 @@ const TRANSFER = ['transfer', '💸'] as const
 export const ADJUST = 'Balance adjusted'
 const ADJ = ['balance adjusted', '⚖️'] as const
 let GLYPHS = new Map([...glyphMap(PRESETS), TRANSFER, ADJ])
-const ruMap = (c: Categories) => Object.values(c).flat().filter(([, , r]) => r).map(([n, , r]) => [n.toLowerCase(), r!] as const)
-const ADJ_RU = ['balance adjusted', 'Баланс скорректирован'] as const
-let RUS = new Map([...ruMap(PRESETS), ADJ_RU])
+export const trOf = (v?: string | Translations): Translations => (typeof v === 'string' ? (v ? { ru: v } : {}) : v ?? {})
+const trMap = (c: Categories) => Object.values(c).flat().map(([n, , v]) => [n.toLowerCase(), trOf(v)] as const).filter(([, v]) => Object.keys(v).length)
+const ADJ_TR = ['balance adjusted', { ru: 'Баланс скорректирован' }] as const
+let TRS = new Map<string, Translations>([...trMap(PRESETS), ADJ_TR])
 export const setGlyphs = (c: Categories) => {
   GLYPHS = new Map([...glyphMap(PRESETS), ...glyphMap(c), TRANSFER, ADJ])
-  RUS = new Map([...ruMap(PRESETS), ...ruMap(c), ADJ_RU])
+  TRS = new Map([...trMap(PRESETS), ...trMap(c), ADJ_TR])
 }
-export const catLabel = (name: string) => (getLocale() === 'ru' ? RUS.get(name.toLowerCase()) ?? name : name)
+export const catLabel = (name: string) => TRS.get(name.toLowerCase())?.[getLocale()] ?? name
 export const glyph = (category: string) => GLYPHS.get(category.toLowerCase()) ?? category.trim().charAt(0).toUpperCase()
 
 const HUES = [12, 200, 140, 40, 280, 330, 90, 240, 170, 60]

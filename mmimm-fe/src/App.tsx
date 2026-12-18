@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ApiError, type Categories, type Expense, type Kind, type Me, apiFetch, busy, getToken, optimistic, post, put, readCache, setToken, writeCache } from './api'
+import CategoriesDialog from './CategoriesDialog'
 import ExpenseDialog, { type Adjust } from './ExpenseDialog'
 import Ledger, { Summary } from './Ledger'
 import { PRESETS, type Range, type RangeMode, mainCurrency, parse, rangeFor, rangeLabel, setGlyphs, shiftRange, signedAmount } from './lib'
@@ -124,56 +125,6 @@ function NameField({ name, onSave }: { name: string; onSave: (n: string) => Prom
   )
 }
 
-function CategoryEditor({ categories, onSave }: { categories: Categories; onSave: (c: Categories) => Promise<string> }) {
-  const [kind, setKind] = useState<Kind>('expense')
-  const [draft, setDraft] = useState(categories)
-  const [error, setError] = useState('')
-  const rows = draft[kind]
-  const edit = (next: Categories[Kind]) => setDraft({ ...draft, [kind]: next })
-  const upd = (i: number, k: 0 | 1 | 2, v: string) =>
-    edit(rows.map((r, j) => {
-      if (j !== i) return r
-      const n: [string, string, string] = [r[0], r[1], r[2] ?? '']
-      n[k] = v
-      return n
-    }))
-  const move = (i: number, d: number) => {
-    const next = [...rows]
-    ;[next[i], next[i + d]] = [next[i + d], next[i]]
-    edit(next)
-  }
-  const save = () => {
-    setError('')
-    void onSave(draft).then(setError)
-  }
-  return (
-    <div className="cat-editor">
-      <div className="segmented" role="radiogroup" aria-label={t('Category type')}>
-        {(['expense', 'income'] as const).map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-            {k === 'expense' ? t('Expense') : t('Income')}
-          </button>
-        ))}
-      </div>
-      {rows.map(([name, icon], i) => (
-        <div className="cat-row" key={i}>
-          <input className="cat-glyph" aria-label={t('Icon')} placeholder="🙂" maxLength={16} value={icon} onChange={(e) => upd(i, 1, e.target.value)} />
-          <input aria-label={t('Category name')} placeholder={t('Name')} maxLength={64} value={name} onChange={(e) => upd(i, 0, e.target.value)} />
-          <input aria-label={t('Russian name')} placeholder={t('Russian name')} maxLength={64} value={rows[i][2] ?? ''} onChange={(e) => upd(i, 2, e.target.value)} />
-          <button type="button" className="ghost" aria-label={`${t('Move up')} ${name}`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-          <button type="button" className="ghost" aria-label={`${t('Move down')} ${name}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</button>
-          <button type="button" className="ghost destructive-text" aria-label={`${t('Remove')} ${name}`} onClick={() => edit(rows.filter((_, j) => j !== i))}>✕</button>
-        </div>
-      ))}
-      <div className="cat-actions">
-        <button type="button" className="ghost" disabled={rows.length >= 50} onClick={() => edit([...rows, ['', '', '']])}>{t('+ Add')}</button>
-        <button type="button" className="primary" disabled={draft === categories} onClick={save}>{t('Save')}</button>
-      </div>
-      {error && <span className="error">{error}</span>}
-    </div>
-  )
-}
-
 const catCount = (c: Categories) => c.expense.length + c.income.length
 
 type Tab = 'list' | 'stats' | 'account'
@@ -216,6 +167,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
   const [adjust, setAdjust] = useState<Adjust | null>(null)
+  const [editCats, setEditCats] = useState(false)
   const synced = useRef(false)
   const primed = useRef('')
   const touch = useRef<{ x: number; y: number; drag: boolean; top: boolean; pull?: boolean; armed?: boolean } | null>(null)
@@ -484,11 +436,18 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             </section>
             <section className="set">
               <h3>{t('Categories')}</h3>
-              <div className="card flush">
-                <details>
-                  <summary><span>{t('Shared categories (everyone)')}</span><span className="muted">{catCount(shared)}</span></summary>
-                  <CategoryEditor categories={shared} onSave={saveCats} />
-                </details>
+              <div className="card cat-summary">
+                <div className="cat-summary-top">
+                  <div className="ident">
+                    <strong>{t('Shared categories (everyone)')}</strong>
+                    <span className="muted">{catCount(shared)}</span>
+                  </div>
+                  <button type="button" className="outline" onClick={() => setEditCats(true)}>{t('Edit')}</button>
+                </div>
+                <div className="cat-preview" aria-hidden>
+                  {shared.expense.slice(0, 7).map(([n, g]) => <span key={n}>{g || n.charAt(0).toUpperCase()}</span>)}
+                  {shared.expense.length > 7 && <span className="more">+{shared.expense.length - 7}</span>}
+                </div>
               </div>
             </section>
           </div>
@@ -527,6 +486,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           onCommit={(next, req) => commit(editing === 'new' ? null : editing, next, req)}
         />
       )}
+      {editCats && <CategoriesDialog categories={shared} onSave={saveCats} onClose={() => setEditCats(false)} />}
       {adjust !== null && (
         <ExpenseDialog
           key="adjust"

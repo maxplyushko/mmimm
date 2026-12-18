@@ -34,4 +34,6 @@ assert.throws(() => route(t, u1, 'PUT', '/expenses/' + sent.id, { kind: 'expense
 route(t, u1, 'DELETE', '/expenses/' + sent.id);
 assert.strictEqual(t.expenses.length, 0);
 console.log('ok');
-assert.deepStrictEqual(validateCategories({ expense: [['Food', '🍜', ' Еда ']], income: [['Pay', '']] }), { expense: [['Food', '🍜', 'Еда']], income: [['Pay', '']] });
+assert.deepStrictEqual(validateCategories({ expense: [['Food', '🍜', ' Еда ']], income: [['Pay', '']] }), { expense: [['Food', '🍜', { ru: 'Еда' }]], income: [['Pay', '']] });
+assert.deepStrictEqual(validateCategories({ expense: [['Еда', '🍜', { en: ' Food ', ru: '', xx: 'no' }]], income: [] }), { expense: [['Еда', '🍜', { en: 'Food' }]], income: [] });
+assert.throws(() => validateCategories({ expense: [['a', '', { en: 5 }]], income: [] }), HttpError);
