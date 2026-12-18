@@ -396,7 +396,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
             <Ledger items={items.slice(0, cap)} me={me} showWho={scope === 'group'} onEdit={setEditing} />
           </>
         )}
-        {tab === 'stats' && !(loading && !items.length) && <Stats items={items} currency={currency} range={range} />}
+        {tab === 'stats' && !(loading && !items.length) && <Stats items={items} currency={currency} range={range} me={me} showWho={scope === 'group'} onEdit={setEditing} />}
         {tab === 'account' && (
           <div className="account">
             <section className="profile">

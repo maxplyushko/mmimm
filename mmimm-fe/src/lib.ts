@@ -111,3 +111,27 @@ export function hue(category: string) {
   for (const c of category.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return HUES[h % HUES.length]
 }
+
+export const axisLabel = (key: string) =>
+  key.length === 7
+    ? parse(`${key}-01`).toLocaleDateString(getLocale(), { month: 'short', year: 'numeric' })
+    : parse(key).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' })
+
+export function bucketsOf(pool: Expense[], range: Range) {
+  const monthly = (parse(range.to).getTime() - parse(range.from).getTime()) / 86400000 > 45
+  const buckets: [string, number][] = []
+  const cursor = parse(range.from)
+  const end = parse(range.to)
+  while (cursor <= end) {
+    const key = monthly ? iso(cursor).slice(0, 7) : iso(cursor)
+    buckets.push([key, 0])
+    if (monthly) cursor.setMonth(cursor.getMonth() + 1, 1)
+    else cursor.setDate(cursor.getDate() + 1)
+  }
+  const index = new Map(buckets.map(([k], i) => [k, i]))
+  for (const x of pool) {
+    const i = index.get(monthly ? x.date.slice(0, 7) : x.date)
+    if (i !== undefined) buckets[i][1] += Number(x.amount)
+  }
+  return { monthly, buckets }
+}

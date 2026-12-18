@@ -1,16 +1,13 @@
 import { useState } from 'react'
-import type { Expense, Kind } from './api'
-import { otherCurrencyNote, getLocale, t } from './i18n'
+import type { Expense, Kind, Me } from './api'
+import CategoryDetail from './CategoryDetail'
+import { otherCurrencyNote, t } from './i18n'
 import { Category } from './Ledger'
-import { ADJUST, type Range, catLabel, hue, money, parse } from './lib'
+import { ADJUST, type Range, axisLabel, bucketsOf, catLabel, hue, money } from './lib'
 
-const axisLabel = (key: string) =>
-  key.length === 7
-    ? parse(`${key}-01`).toLocaleDateString(getLocale(), { month: 'short', year: 'numeric' })
-    : parse(key).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' })
-
-export default function Stats({ items, currency, range }: { items: Expense[]; currency: string; range: Range }) {
+export default function Stats({ items, currency, range, me, showWho, onEdit }: { items: Expense[]; currency: string; range: Range; me: Me; showWho: boolean; onEdit: (x: Expense) => void }) {
   const [kind, setKind] = useState<Kind>('expense')
+  const [open, setOpen] = useState<string | null>(null)
   const pool = items.filter((x) => x.currency === currency && (x.kind ?? 'expense') === kind && x.category !== ADJUST)
   const skipped = items.filter((x) => x.currency !== currency).length
   const total = pool.reduce((s, x) => s + Number(x.amount), 0)
@@ -19,24 +16,7 @@ export default function Stats({ items, currency, range }: { items: Expense[]; cu
   for (const x of pool) byCat.set(x.category, (byCat.get(x.category) ?? 0) + Number(x.amount))
   const cats = [...byCat].sort((a, b) => b[1] - a[1])
 
-  const spanDays = (parse(range.to).getTime() - parse(range.from).getTime()) / 86400000
-  const monthly = spanDays > 45
-  const buckets: [string, number][] = []
-  const cursor = parse(range.from)
-  const end = parse(range.to)
-  while (cursor <= end) {
-    const key = monthly
-      ? `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`
-      : `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`
-    buckets.push([key, 0])
-    if (monthly) cursor.setMonth(cursor.getMonth() + 1, 1)
-    else cursor.setDate(cursor.getDate() + 1)
-  }
-  const index = new Map(buckets.map(([k], i) => [k, i]))
-  for (const x of pool) {
-    const i = index.get(monthly ? x.date.slice(0, 7) : x.date)
-    if (i !== undefined) buckets[i][1] += Number(x.amount)
-  }
+  const { monthly, buckets } = bucketsOf(pool, range)
   const peak = Math.max(...buckets.map((b) => b[1]), 1)
 
   let offset = 0
@@ -44,7 +24,7 @@ export default function Stats({ items, currency, range }: { items: Expense[]; cu
     <div className="stats">
       <div className="segmented" role="radiogroup" aria-label={t('Show')}>
         {(['expense', 'income'] as const).map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
+          <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setOpen(null) }}>
             {k === 'expense' ? t('Spending') : t('Income')}
           </button>
         ))}
@@ -87,15 +67,18 @@ export default function Stats({ items, currency, range }: { items: Expense[]; cu
           <ul className="cat-list">
             {cats.map(([name, v]) => (
               <li key={name}>
-                <Category name={name} />
-                <span className="cat-name">{catLabel(name)}</span>
-                <span className="cat-bar" aria-hidden>
-                  <span style={{ width: `${(v / cats[0][1]) * 100}%`, background: `oklch(0.68 0.13 ${hue(name)})` }} />
-                </span>
-                <span className="cat-val">
-                  {money(v, currency)}
-                  <small>{Math.round((v / total) * 100)}%</small>
-                </span>
+                <button type="button" className="cat-row" onClick={() => setOpen(name)} aria-haspopup="dialog">
+                  <Category name={name} />
+                  <span className="cat-name">{catLabel(name)}</span>
+                  <span className="cat-bar" aria-hidden>
+                    <span style={{ width: `${(v / cats[0][1]) * 100}%`, background: `oklch(0.68 0.13 ${hue(name)})` }} />
+                  </span>
+                  <span className="cat-val">
+                    {money(v, currency)}
+                    <small>{Math.round((v / total) * 100)}%</small>
+                  </span>
+                  <svg className="cat-go" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+                </button>
               </li>
             ))}
           </ul>
@@ -113,6 +96,9 @@ export default function Stats({ items, currency, range }: { items: Expense[]; cu
             </div>
           </section>
         </>
+      )}
+      {open && pool.some((x) => x.category === open) && (
+        <CategoryDetail key={`${kind}|${open}`} cat={open} kind={kind} pool={pool} total={total} currency={currency} range={range} me={me} showWho={showWho} onEdit={onEdit} onClose={() => setOpen(null)} />
       )}
       {skipped > 0 && <p className="muted note">{otherCurrencyNote(skipped)}</p>}
     </div>

@@ -118,6 +118,17 @@ const RU: Record<string, string> = {
   'Spending per day': 'Расходы по дням',
   'Income per month': 'Доходы по месяцам',
   'Income per day': 'Доходы по дням',
+  Close: 'Закрыть',
+  Average: 'Среднее',
+  Largest: 'Крупнейшая',
+  Latest: 'Новые',
+  Sort: 'Сортировка',
+  Peak: 'Пик',
+  you: 'вы',
+  'Paid by': 'Платили',
+  'Received by': 'Получали',
+  'of all spending': 'всех расходов',
+  'of all income': 'всех доходов',
 }
 
 const RU_PLURAL_NOTE = new Intl.PluralRules('ru')
