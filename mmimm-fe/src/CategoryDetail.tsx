@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Expense, Kind, Me } from './api'
 import { Category, Lock } from './Ledger'
 import { t } from './i18n'
+import { useSheet } from './useSheet'
 import { type Range, axisLabel, bucketsOf, catLabel, dayLabel, hue, money, rangeLabel } from './lib'
 
 type Props = {
@@ -25,12 +26,7 @@ export default function CategoryDetail({ cat, kind, pool, total, currency, range
     const d = ref.current
     if (d && !d.open) d.showModal()
   }, [])
-  const dismiss = () => {
-    const d = ref.current
-    if (!d || d.classList.contains('closing')) return
-    d.classList.add('closing')
-    setTimeout(onClose, 250)
-  }
+  const { dismiss, bind } = useSheet(ref, onClose)
 
   const rows = pool.filter((x) => x.category === cat)
   const sum = rows.reduce((s, x) => s + Number(x.amount), 0)
@@ -62,9 +58,7 @@ export default function CategoryDetail({ cat, kind, pool, total, currency, range
   const label = (x: Expense) => x.note || (x.peer_name ? `${t('Received from')} ${x.peer_name}` : catLabel(cat))
 
   return (
-    <dialog ref={ref} className="sheet detail" style={{ ['--h' as string]: h }} aria-labelledby="detail-title" onClose={onClose}
-      onClick={(e) => e.target === e.currentTarget && dismiss()}
-      onCancel={(e) => { e.preventDefault(); dismiss() }}>
+    <dialog ref={ref} className="sheet detail" style={{ ['--h' as string]: h }} aria-labelledby="detail-title" onClose={onClose} {...bind}>
       <div className="detail-body">
         <header className="detail-head">
           <Category name={cat} />
