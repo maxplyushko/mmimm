@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, type PointerEvent, type TouchEvent, useEffect, useRef, useState } from 'react'
-import { apiFetch, type Categories, type Expense, type Member, del, post, put } from './api'
+import { apiFetch, type Categories, type Expense, type Kind, type Member, del, post, put } from './api'
 import { t } from './i18n'
 import { Category, Lock, People } from './Ledger'
 import { ADJUST, catLabel, today } from './lib'
@@ -21,6 +21,7 @@ export default function ExpenseDialog({
   item,
   currency,
   categories,
+  onAddCategory,
   inGroup,
   groupScope,
   adjust,
@@ -31,6 +32,7 @@ export default function ExpenseDialog({
   adjust?: Adjust
   currency: string
   categories: Categories
+  onAddCategory: (kind: Kind, row: Categories[Kind][number]) => Promise<string>
   inGroup: boolean
   groupScope?: boolean
   onClose: () => void
@@ -59,6 +61,22 @@ export default function ExpenseDialog({
     return () => clearTimeout(id)
   }, [hint])
   const [expanded, setExpanded] = useState(false)
+  const [newCat, setNewCat] = useState<{ icon: string; name: string; error: string; busy: boolean } | null>(null)
+  const catRef = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (newCat && !catRef.current?.open) catRef.current?.showModal()
+  }, [newCat])
+  const addCategory = (e: FormEvent) => {
+    e.preventDefault()
+    if (!newCat || kind === 'p2p') return
+    const name = newCat.name.trim()
+    setNewCat({ ...newCat, error: '', busy: true })
+    void onAddCategory(kind, [name, newCat.icon.trim(), {}]).then((err) => {
+      if (err) return setNewCat((c) => c && { ...c, error: err, busy: false })
+      setCategory(name)
+      setNewCat(null)
+    })
+  }
   const [confirmDelete, setConfirmDelete] = useState(false)
   const dragY = useRef<number | null>(null)
   const downOnBackdrop = useRef(false)
@@ -234,8 +252,11 @@ export default function ExpenseDialog({
             </select>
           </label>
         ) : (
-        <fieldset className="field">
-          <legend>{t('Category')}</legend>
+        <div className="field" role="group" aria-labelledby="cat-label">
+          <div className="cat-head">
+            <span id="cat-label">{t('Category')}</span>
+            <button type="button" className="cat-add" aria-label={t('Add category')} title={t('Add category')} onClick={() => setNewCat({ icon: '', name: '', error: '', busy: false })}>+ {t('Add')}</button>
+          </div>
           <div className="cat-grid" role="radiogroup" aria-label={t('Category')}>
             {shown.map(([name, g]) => (
               <label key={name} className={category.toLowerCase() === name.toLowerCase() ? 'cat-tile on' : 'cat-tile'}>
@@ -250,7 +271,7 @@ export default function ExpenseDialog({
               {expanded ? t('Show fewer') : `${t('Show all')} (${list.length})`}
             </button>
           )}
-        </fieldset>
+        </div>
         )}
 
         <div className="two">
@@ -278,6 +299,30 @@ export default function ExpenseDialog({
           </div>
         )}
       </form>
+      {newCat && (
+        <dialog ref={catRef} className="mini" aria-labelledby="new-cat-title" onClose={() => setNewCat(null)}
+          onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => e.target === e.currentTarget && setNewCat(null)}>
+          <form onSubmit={addCategory}>
+            <h2 id="new-cat-title">{t('New category')}</h2>
+            <div className="cats-pair">
+              <label className="field cats-icon">
+                <span className="field-label">{t('Icon')}</span>
+                <input className="cat-glyph" placeholder={newCat.name.trim().charAt(0).toUpperCase() || '·'} maxLength={16} value={newCat.icon} onChange={(e) => setNewCat({ ...newCat, icon: e.target.value })} />
+              </label>
+              <label className="field">
+                <span className="field-label">{t('Name')}</span>
+                <input autoFocus maxLength={64} value={newCat.name} onChange={(e) => setNewCat({ ...newCat, name: e.target.value })} />
+              </label>
+            </div>
+            {newCat.error && <span className="error" role="alert">{newCat.error}</span>}
+            <div className="mini-actions">
+              <button type="button" className="outline" onClick={() => setNewCat(null)}>{t('Cancel')}</button>
+              <button className="primary" disabled={!newCat.name.trim() || newCat.busy} aria-busy={newCat.busy}>{t('Save')}</button>
+            </div>
+          </form>
+        </dialog>
+      )}
     </dialog>
   )
 }

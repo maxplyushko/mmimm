@@ -231,6 +231,12 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
     }, () => put('/api/categories', c))
   }
 
+  const addCat = (kind: Kind, row: Categories[Kind][number]) => {
+    const list = shared[kind]
+    if (list.some(([n]) => n.toLowerCase() === row[0].toLowerCase())) return Promise.resolve(t('Category already exists'))
+    return saveCats({ ...shared, [kind]: [...list, row] })
+  }
+
   const saveName = (name: string) => {
     const prev = me
     return optimistic(() => {
@@ -481,6 +487,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           groupScope={scope === 'group'}
           currency={currency}
           categories={shared}
+          onAddCategory={addCat}
           inGroup={!!me.group}
           onClose={() => setEditing(null)}
           onCommit={(next, req) => commit(editing === 'new' ? null : editing, next, req)}
@@ -494,6 +501,7 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
           adjust={adjust}
           currency={currency}
           categories={shared}
+          onAddCategory={addCat}
           inGroup={!!me.group}
           onClose={() => setAdjust(null)}
           onCommit={(next, req) => commit(null, next, req)}

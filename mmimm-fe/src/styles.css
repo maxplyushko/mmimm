@@ -371,6 +371,16 @@ button.tx:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
 .field { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .field > span, .field legend { font-size: 0.85rem; color: var(--ink-2); padding: 0; margin-bottom: 8px; }
 label.field > span { margin-bottom: 0; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; }
+.cat-head > span { font-size: 0.85rem; color: var(--ink-2); }
+.cat-add { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 500; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); }
+.cat-add:hover { border-color: var(--ink); }
+.mini { border: 0; border-radius: var(--radius-lg); padding: 0; width: min(92vw, 360px); background: var(--paper); color: var(--ink); box-shadow: 0 8px 40px rgb(0 0 0 / 0.25); }
+.mini::backdrop { background: rgb(3 10 12 / 0.6); }
+.mini form { display: grid; gap: 14px; padding: 18px 16px 16px; }
+.mini .cat-glyph::placeholder { color: var(--ink); opacity: 0.55; }
+.mini h2 { font-size: 1rem; font-weight: 600; text-align: center; }
+.mini-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .cat-tile { position: relative; display: grid; justify-items: center; gap: 4px; padding: 8px 2px 6px; border-radius: var(--radius-lg); border: 1.5px solid transparent; background: var(--surface); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .cat-tile input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
