@@ -32,7 +32,7 @@
 }
 
 * { box-sizing: border-box; }
-html { overscroll-behavior-y: none; scroll-padding: 80px 0 100px; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
+html { scrollbar-gutter: stable; overscroll-behavior-y: none; scroll-padding: 80px 0 100px; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
 body { -webkit-user-select: none; user-select: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 body {
@@ -417,7 +417,6 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .note { font-size: 0.85rem; text-align: center; }
 
 .account { display: grid; gap: 20px; padding-top: 8px; }
-.profile { display: flex; align-items: center; gap: 14px; padding: 18px; border-radius: var(--radius-lg); background: var(--panel); color: var(--panel-ink); }
 .avatar { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--saffron); color: #2a1d00; font-size: 1.5rem; font-weight: 700; font-variation-settings: 'opsz' 48; }
 .ident { display: grid; min-width: 0; }
 .ident strong { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -430,12 +429,28 @@ input[type='date']::-webkit-date-and-time-value { text-align: left; }
 .field-label { font-size: 0.9rem; font-weight: 600; }
 .card .segmented { width: 100%; }
 .card .segmented button { flex: 1; }
-.group-card { display: grid; gap: 10px; }
-.invite { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: var(--radius); border: 1px dashed var(--line); width: 100%; text-align: left; }
-.invite code { background: none; padding: 0; letter-spacing: 0.08em; }
-.invite .copy { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: var(--in); }
-.logout { flex: none; margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--panel-ink) 35%, transparent); color: var(--panel-ink); font-weight: 600; }
-.logout:hover { background: color-mix(in oklab, var(--panel-ink) 12%, transparent); }
+.pass { border-radius: 26px; background: var(--panel); color: var(--panel-ink); overflow: hidden; }
+.pass-top { display: flex; align-items: center; gap: 14px; padding: 20px 20px 16px; }
+.pass-top .ident { flex: 1; }
+.pass-edit { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--panel-ink) 35%, transparent); color: var(--panel-ink); }
+.cat-edit { border-color: var(--line); color: var(--ink); }
+.name-row { display: flex; gap: 8px; }
+.name-row input { flex: 1; min-width: 0; }
+.name-save:not(:disabled) { background: var(--saffron); border-color: transparent; color: #2a1d00; }
+.name-save:disabled { opacity: 0.45; cursor: default; }
+.pass-name { padding: 0 20px 12px; }
+.pass-name .field-label { color: var(--panel-ink); }
+.pass-name input { background: color-mix(in oklab, var(--panel-ink) 8%, transparent); border-color: color-mix(in oklab, var(--panel-ink) 35%, transparent); color: var(--panel-ink); }
+.pass-group { display: grid; gap: 4px; padding: 6px 20px 24px; }
+.pass-label { font-size: 0.9rem; opacity: 0.75; }
+.pass-group-name { font-size: 2.1rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; font-variation-settings: 'opsz' 80; overflow-wrap: anywhere; }
+.pass .group-form { margin-top: 8px; }
+.pass .group-form input { background: color-mix(in oklab, var(--panel-ink) 8%, transparent); border-color: color-mix(in oklab, var(--panel-ink) 35%, transparent); color: var(--panel-ink); }
+.pass .group-form input::placeholder { color: color-mix(in oklab, var(--panel-ink) 60%, transparent); }
+.pass .group-form button { background: var(--saffron); border-color: transparent; color: #2a1d00; font-weight: 700; }
+.pass .error { color: #f2b08a; }
+.logout { min-height: 52px; border-radius: 16px; border: 1.5px solid var(--out); background: var(--surface); color: var(--out); font-weight: 700; }
+.logout:hover { background: color-mix(in oklab, var(--out) 8%, var(--surface)); }
 .group-form { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; width: 100%; align-items: center; }
 .group-form button:disabled { opacity: 0.5; cursor: default; }
 .group-form button[aria-busy='true'] { opacity: 1; cursor: progress; }

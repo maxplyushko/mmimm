@@ -76,7 +76,6 @@ function SignIn({ login }: { login: (credential: string) => void }) {
 function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState('')
   const run = (path: string, data: unknown) => {
     setBusy(path)
@@ -87,17 +86,6 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
       <span className={busy === path ? 'busy-label is-busy' : 'busy-label'}><span className="busy-text">{label}</span>{busy === path && <span className="spinner" aria-hidden="true" />}</span>
     </button>
   )
-  if (me.group)
-    return (
-      <div className="group-card">
-        <strong>{me.group.name}</strong>
-        <button type="button" className="invite" onClick={() => void navigator.clipboard.writeText(me.group!.inviteCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>
-          <span className="muted">{t('Invite code:')}</span>
-          <code>{me.group.inviteCode}</code>
-          <span className="copy" role="status">{copied ? t('Copied') : t('Copy')}</span>
-        </button>
-      </div>
-    )
   return (
     <div className="group-form">
       <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('Group name / invite code')} />
@@ -108,20 +96,27 @@ function GroupPanel({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   )
 }
 
-function NameField({ name, onSave }: { name: string; onSave: (n: string) => Promise<unknown> }) {
+const PencilIcon = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" /></svg>
+
+function NameField({ name, onSave, onDone }: { name: string; onSave: (n: string) => Promise<unknown>; onDone: () => void }) {
   const [v, setV] = useState(name)
   const [err, setErr] = useState('')
+  const dirty = v.trim() !== name
   const save = () => {
-    const n = v.trim()
-    if (n === name) return
-    void onSave(n).then((e) => typeof e === 'string' && setErr(e))
+    if (!dirty) return onDone()
+    void onSave(v.trim()).then((e) => (typeof e === 'string' ? setErr(e) : onDone()))
   }
   return (
-    <label className="field">
-      <span className="field-label">{t('Display name')}</span>
-      <input value={v} maxLength={64} onChange={(e) => { setV(e.target.value); setErr('') }} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    <div className="field">
+      <label className="field-label" htmlFor="name-input">{t('Display name')}</label>
+      <div className="name-row">
+        <input id="name-input" value={v} maxLength={64} autoFocus onChange={(e) => { setV(e.target.value); setErr('') }} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <button type="button" className="pass-edit name-save" aria-label={t('Save')} disabled={!dirty} onClick={save}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </button>
+      </div>
       {err && <span role="alert">{err}</span>}
-    </label>
+    </div>
   )
 }
 
@@ -157,6 +152,7 @@ function Coins() {
 function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void; logout: () => void; onLocale: (l: Locale) => void }) {
   const [tab, setTab] = useState<Tab>('list')
   const [scope, setScope] = useState<'me' | 'group'>(() => (me.group && localStorage.getItem(SCOPE_KEY) === 'group' ? 'group' : 'me'))
+  const [editName, setEditName] = useState(false)
   const [defaultScope, setDefaultScope] = useState(() => localStorage.getItem(SCOPE_KEY) ?? 'me')
   const [range, setRange] = useState<Range>(() => rangeFor('month', new Date()))
   const cacheKey = (s: string, r: Range) => `exp:${s}:${r.from}:${r.to}`
@@ -399,63 +395,62 @@ function Home({ me, setMe, logout, onLocale }: { me: Me; setMe: (m: Me) => void;
         {tab === 'stats' && !(loading && !items.length) && <Stats items={items} currency={currency} range={range} me={me} showWho={scope === 'group'} onEdit={setEditing} />}
         {tab === 'account' && (
           <div className="account">
-            <section className="profile">
-              <span className="avatar" aria-hidden="true">{(me.name || me.email).trim().charAt(0).toUpperCase()}</span>
-              <div className="ident">
-                <strong>{me.name}</strong>
-                <span>{me.email}</span>
+            <section className="pass">
+              <div className="pass-top">
+                <span className="avatar" aria-hidden="true">{(me.name || me.email).trim().charAt(0).toUpperCase()}</span>
+                <div className="ident">
+                  <strong>{me.name}</strong>
+                  <span>{me.email}</span>
+                </div>
+                <button type="button" className="pass-edit" aria-label={t('Display name')} aria-expanded={editName} onClick={() => setEditName((v) => !v)}>
+                  <PencilIcon />
+                </button>
               </div>
-              <button className="logout" onClick={logout}>{t('Log out')}</button>
+              {editName && <div className="pass-name"><NameField name={me.name} onSave={saveName} onDone={() => setEditName(false)} /></div>}
+              <div className="pass-group">
+                <span className="pass-label">{t('Shared group')}</span>
+                {me.group ? <strong className="pass-group-name">{me.group.name}</strong> : <GroupPanel me={me} onChange={setMe} />}
+              </div>
             </section>
-            <section className="set">
-              <h3>{t('Preferences')}</h3>
-              <div className="card">
-                <NameField name={me.name} onSave={saveName} />
+            <section className="card cat-summary">
+              <div className="cat-summary-top">
+                <div className="ident">
+                  <strong>{t('Shared categories (everyone)')}</strong>
+                  <span className="muted">{catCount(shared)}</span>
+                </div>
+                <button type="button" className="pass-edit cat-edit" aria-label={t('Edit')} onClick={() => setEditCats(true)}><PencilIcon /></button>
+              </div>
+              <div className="cat-preview" aria-hidden>
+                {shared.expense.slice(0, 7).map(([n, g]) => <span key={n}>{g || n.charAt(0).toUpperCase()}</span>)}
+                {shared.expense.length > 7 && <span className="more">+{shared.expense.length - 7}</span>}
+              </div>
+            </section>
+            <section className="card">
+              <div className="field">
+                <span className="field-label" id="lbl-lang">{t('Language')}</span>
+                <div className="segmented" role="radiogroup" aria-labelledby="lbl-lang">
+                  {LOCALES.map(([l, label]) => (
+                    <button key={l} type="button" role="radio" aria-checked={getLocale() === l} className={getLocale() === l ? 'on' : ''} onClick={() => onLocale(l)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {me.group && (
                 <div className="field">
-                  <span className="field-label" id="lbl-lang">{t('Language')}</span>
-                  <div className="segmented" role="radiogroup" aria-labelledby="lbl-lang">
-                    {LOCALES.map(([l, label]) => (
-                      <button key={l} type="button" role="radio" aria-checked={getLocale() === l} className={getLocale() === l ? 'on' : ''} onClick={() => onLocale(l)}>
-                        {label}
+                  <span className="field-label" id="lbl-view">{t('Default view')}</span>
+                  <div className="segmented" role="radiogroup" aria-labelledby="lbl-view">
+                    {(['me', 'group'] as const).map((s) => (
+                      <button key={s} type="button" role="radio" aria-checked={defaultScope === s} className={defaultScope === s ? 'on' : ''}
+                        onClick={() => { localStorage.setItem(SCOPE_KEY, s); setDefaultScope(s) }}>
+                        {s === 'me' ? t('Mine') : me.group!.name}
                       </button>
                     ))}
                   </div>
                 </div>
-                {me.group && (
-                  <div className="field">
-                    <span className="field-label" id="lbl-view">{t('Default view')}</span>
-                    <div className="segmented" role="radiogroup" aria-labelledby="lbl-view">
-                      {(['me', 'group'] as const).map((s) => (
-                        <button key={s} type="button" role="radio" aria-checked={defaultScope === s} className={defaultScope === s ? 'on' : ''}
-                          onClick={() => { localStorage.setItem(SCOPE_KEY, s); setDefaultScope(s) }}>
-                          {s === 'me' ? t('Mine') : me.group!.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              )}
             </section>
-            <section className="set">
-              <h3>{t('Shared group')}</h3>
-              <div className="card"><GroupPanel me={me} onChange={setMe} /></div>
-            </section>
-            <section className="set">
-              <h3>{t('Categories')}</h3>
-              <div className="card cat-summary">
-                <div className="cat-summary-top">
-                  <div className="ident">
-                    <strong>{t('Shared categories (everyone)')}</strong>
-                    <span className="muted">{catCount(shared)}</span>
-                  </div>
-                  <button type="button" className="outline" onClick={() => setEditCats(true)}>{t('Edit')}</button>
-                </div>
-                <div className="cat-preview" aria-hidden>
-                  {shared.expense.slice(0, 7).map(([n, g]) => <span key={n}>{g || n.charAt(0).toUpperCase()}</span>)}
-                  {shared.expense.length > 7 && <span className="more">+{shared.expense.length - 7}</span>}
-                </div>
-              </div>
-            </section>
+            <button className="logout" onClick={logout}>{t('Log out')}</button>
           </div>
         )}
       </main>
